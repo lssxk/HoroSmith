@@ -9,6 +9,7 @@
 | 文件 | 作用 |
 | --- | --- |
 | [HANDOFF.md](HANDOFF.md) | ★ **交接文档**：全局状态、阅读顺序、红线、下一步 |
+| [history-and-development.md](history-and-development.md) | ★ **版本演进 + 开发说明**：历次版本增量、当前能力状态表、产品形态、目录结构、快速开始、文档索引、新增机型（仓库主页 README 只留项目/合规/许可证三块，开发内容都在这里） |
 | [roadmap.md](roadmap.md) | ★ **开发规划 V0.1→V1.0**：造盘优先的阶段、验收、门禁 G1–G7 |
 | [architecture.md](architecture.md) | ★ **架构 + 10 条 ADR**：为什么单栈、为什么 WebView 壳、双编译模式 |
 | [features.md](features.md) | ★ **能力清单**与「高度自定义」8 条验收定义 |
