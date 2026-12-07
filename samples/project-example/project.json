@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "target": "O62",
+  "name": "示例表盘：几何背景 + 指示块",
+  "canvas": {
+    "w": 464,
+    "h": 464
+  },
+  "template": "../../samples/O62/sample1.bin",
+  "images": [
+    {
+      "key": "0x02000001",
+      "src": "bg.png",
+      "sign": "index256"
+    },
+    {
+      "key": "0x02000002",
+      "src": "badge.png",
+      "sign": "index256"
+    }
+  ],
+  "aod": {
+    "enabled": true,
+    "elements": []
+  }
+}

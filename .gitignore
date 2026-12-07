@@ -1,0 +1,119 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# ---- 样本二进制（版权与体积原因不入库；用说明文件 + 本地放置）----
+samples/**/*.bin
+samples/**/*.png
+samples/**/*.webp
+samples/**/*.json
+!samples/**/README.md
+
+# 示例工程（project.json + 自生成 PNG 素材，属项目自己的交付物，允许入库）
+!samples/project-example/
+!samples/project-example/project.json
+!samples/project-example/*.png
+!samples/project-edit-example/
+!samples/project-edit-example/project.json
+!samples/project-edit-example/*.png
+
+# ---- 导出的中间产物 ----
+out/
+out_*/
+*.raw
+*.out.png
+
+# ---- 逆向证据里的超大/可再生成内容 ----
+probe/pingx_x/
+probe/pingx/
+probe/apk/
+probe/out_img/
+probe/__pycache__/
+probe/*.log
+probe/watchface*/preview/
+probe/watchablelog/
+
+# ---- 外部抓包：原始文件一律不入库，只留整理出的 md 笔记 ----
+captures/**
+!captures/**/
+!captures/**/*.md
+
+# ---- 会话/工具内部目录 ----
+.dsh-progress/
+plugins/
+
+# ---- 本地开发资料（仓库说明 / 软件手册，只在本机，不入库）----
+开发/
+
+# ---- 合规修复 2026-12：以下内容永不入库 ----
+# 厂商反编译源码（169 个文件，无授权）
+probe/jadx_*/
+
+# 设备鉴权密钥
+probe/device_auth.json
+
+# 原始抓包帧数据 / 截图（只留整理后的 md）
+probe/*.csv
+probe/*.jpg
+
+# 第三方表盘素材（整体，含子目录）
+probe/watchface*/
+
+# 修正拼写：实际目录是 wearablelog，不是 watchablelog
+probe/wearablelog/
+
+# 第三方表盘的元数据（作者名 / pkgName / 内部 id）
+samples/**/*.xml
+
+# ---- 暂停的第 2 阶段（安装 / 传输）：整目录不入库 ----
+待开发/
+
+# ---- 真机测试产物（含第三方表盘派生包，不入库）----
+表盘制作测试/
+
+# ---- APK 构建产物：统一输出到 apk构建/ ，一律不入库（见 docs/migration.md）----
+apk构建/
+
+# ---- 新产品栈：app-web（TS/React）----
+app-web/node_modules/
+app-web/dist/
+app-web/.vite/
+app-web/*.tsbuildinfo
+
+# ---- Android 宿主构建产物（拷贝进来的前端资产不单独入库，由构建生成）----
+android-host/build/
+android-host/.gradle/
+android-host/src/main/assets/app/
+android-host/local.properties
+
+# ---- 归档（只读留档，允许入库；但大产物不入库）----
+archive/**/build/
+archive/**/.gradle/
+
+# ---- 开源整理 2026-12 补充 ----
+# 根 Gradle/Kotlin 缓存（旧栈缓存已移入 archive，忽略规则同时覆盖两边）
+.gradle/
+.kotlin/
+archive/**/root-dot-gradle/
+archive/**/root-dot-kotlin/
+# 签名与本地配置，永不入库
+*.jks
+*.keystore
+local.properties
+# 第三方表盘的科学整理产物（含截图/帧图，只本地留存）
+整理/
+
+# ---- 首次提交前补充：编辑器 / 系统 / 环境文件 ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.iml
+*.suo
+.env
+.env.*
+*.local
+!*.example

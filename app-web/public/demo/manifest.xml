@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Watchface id="123456789" name="HoroSmith 示例">
+    <Resources>
+        <Image name="bg" src="bg.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <Image name="preview-1" src="preview-1.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <Image name="preview-2" src="preview-2.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <Image name="pointer" src="pointer.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <Image name="arc" src="arc.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <Image name="line" src="line.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
+        <ImageArray name="digits" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false">
+            <Image src="digit_00.png"/>
+            <Image src="digit_01.png"/>
+            <Image src="digit_02.png"/>
+            <Image src="digit_03.png"/>
+            <Image src="digit_04.png"/>
+            <Image src="digit_05.png"/>
+            <Image src="digit_06.png"/>
+            <Image src="digit_07.png"/>
+            <Image src="digit_08.png"/>
+            <Image src="digit_09.png"/>
+            <Image src="digit_10.png"/>
+            <Image src="digit_11.png"/>
+        </ImageArray>
+        <DataItemText name="clockText" string="%d" w="150" h="60" fontId="misans" fontSize="40" fontWeight="regular" color="#E8EEF6" align="center" style="normal">
+            <Content source="timeHour"/>
+        </DataItemText>
+        <DataItemImageNumber name="hourNum" source="timeHour" ref="@digits" totalDigits="2" decimalDigits="0" leadingZero="true" trailingZero="false" decimalOffsetX="0" space="0" align="center"/>
+        <DataItemPointer name="minutePtr" source="timeMinute" ref="@pointer" pivotX="5" pivotY="10" angleStart="0" angleRange="360" valueStart="0" valueRange="60" parameter="1000"/>
+        <DataItemArcProgressBar name="batteryArc" source="systemStatusBattery" ref="@arc" valueStart="0" valueRange="100" pivotX="232" pivotY="232" angleStart="135" angleRange="270" barRadius="200" barWidth="12" endingStyle="round" parameter="1000"/>
+        <DataItemLineProgressBar name="stepsLine" source="healthStepProgress" ref="@line" valueStart="0" valueRange="100" startX="0" startY="0" endX="300" endY="0" barWidth="12" endingStyle="round" parameter="1000"/>
+        <Widget name="timeWidget" groupType="general" w="240" h="80">
+            <Item ref="@clockText" x="0" y="0"/>
+            <Item ref="@hourNum" x="120" y="8"/>
+        </Widget>
+    </Resources>
+    <Theme type="normal" name="样式1" bgColor="#0A0E16" preview="@preview-1">
+        <Layout ref="@bg" x="0" y="0"/>
+        <Layout ref="@clockText" x="157" y="150"/>
+        <Layout ref="@hourNum" x="250" y="210"/>
+        <Layout ref="@minutePtr" x="227" y="222"/>
+        <Layout ref="@batteryArc" x="0" y="0"/>
+        <Layout ref="@stepsLine" x="82" y="404"/>
+        <Layout ref="@timeWidget" x="112" y="330"/>
+    </Theme>
+    <Theme type="normal" name="样式2" bgColor="#141020" preview="@preview-2">
+        <Layout ref="@bg" x="0" y="0"/>
+        <Layout ref="@clockText" x="80" y="120"/>
+        <Layout ref="@hourNum" x="200" y="300"/>
+    </Theme>
+    <Theme type="AOD" name="息屏" bgColor="#000000">
+        <Layout ref="@clockText" x="157" y="200"/>
+    </Theme>
+</Watchface>

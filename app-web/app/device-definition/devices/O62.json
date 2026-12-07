@@ -1,0 +1,299 @@
+{
+  "$comment": "修改自 VelaWatchFaceEditor（GPL-3.0，作者 YULIANGMAX），2026-12-09：binary.header.combinationFlagsBase 0 → 0x20（9 份真实包 +0x1E 全为 0x2X/0x4X/0x6X）；上游 vendor/VelaWatchFaceEditor/src/device-definition/devices/O62.json，改动明细见 app-web/MODIFICATIONS.md。",
+  "$schema": "../device.schema.json",
+  "schemaVersion": 2,
+  "deviceType": "O62",
+  "name": "Xiaomi Watch S4",
+  "system": "vela",
+  "display": {
+    "width": 466,
+    "height": 466,
+    "cornerRadius": 233
+  },
+  "manifest": {
+    "resourceTypes": {
+      "policy": "all-format",
+      "include": [],
+      "exclude": []
+    },
+    "attributes": {
+      "policy": "allow-list",
+      "include": {
+        "Watchface": [
+          "id",
+          "name",
+          "recolorTable",
+          "colorGroupTable",
+          "SKU",
+          "advanced",
+          "interactive",
+          "support_literal"
+        ],
+        "Theme": [
+          "type",
+          "name",
+          "bgColor",
+          "preview",
+          "isPhotoAlbumWatchface",
+          "recolorTable",
+          "colorGroupTable",
+          "bg",
+          "fg"
+        ],
+        "Layout": [
+          "ref",
+          "x",
+          "y"
+        ],
+        "Image": [
+          "name",
+          "src",
+          "compressMethod",
+          "format",
+          "recolorEnable",
+          "colorGroup"
+        ],
+        "ImageArray": [
+          "name",
+          "compressMethod",
+          "format",
+          "recolorEnable",
+          "colorGroup"
+        ],
+        "ImageArray/Image": [
+          "src"
+        ],
+        "Sprite": [
+          "name",
+          "ref",
+          "repeatCount",
+          "interval"
+        ],
+        "File": [
+          "name",
+          "filename"
+        ],
+        "Translation": [
+          "name"
+        ],
+        "Translation/Item": [
+          "language",
+          "str"
+        ],
+        "DataItemText": [
+          "name",
+          "source",
+          "align",
+          "renderRule",
+          "parameter",
+          "rotation",
+          "w",
+          "h",
+          "fontId",
+          "fontSize",
+          "fontWeight",
+          "color",
+          "opacity",
+          "letterSpace",
+          "lineSpace",
+          "longMode",
+          "style",
+          "string",
+          "radius",
+          "verticalAlign",
+          "startAngle",
+          "span"
+        ],
+        "DataItemText/Content": [
+          "source"
+        ],
+        "DataItemImageNumber": [
+          "name",
+          "source",
+          "align",
+          "renderRule",
+          "parameter",
+          "rotation",
+          "ref",
+          "totalDigits",
+          "decimalDigits",
+          "leadingZero",
+          "trailingZero",
+          "decimalOffsetX",
+          "space",
+          "unitIcon"
+        ],
+        "DataItemImageValues": [
+          "name",
+          "source",
+          "renderRule",
+          "parameter",
+          "rotation",
+          "ref"
+        ],
+        "DataItemImageValues/Param": [
+          "value"
+        ],
+        "DataItemPointer": [
+          "name",
+          "source",
+          "renderRule",
+          "parameter",
+          "rotation",
+          "ref",
+          "valueStart",
+          "valueStartSource",
+          "valueRange",
+          "valueRangeSource",
+          "pivotX",
+          "pivotY",
+          "angleStart",
+          "angleRange"
+        ],
+        "DataItemArcProgressBar": [
+          "name",
+          "source",
+          "renderRule",
+          "parameter",
+          "rotation",
+          "ref",
+          "bg",
+          "valueStart",
+          "valueStartSource",
+          "valueRange",
+          "valueRangeSource",
+          "endingStyle",
+          "indicatorImage",
+          "pivotX",
+          "pivotY",
+          "angleStart",
+          "angleRange",
+          "barRadius",
+          "barWidth",
+          "indicatorRadius"
+        ],
+        "DataItemLineProgressBar": [
+          "name",
+          "source",
+          "renderRule",
+          "parameter",
+          "rotation",
+          "ref",
+          "bg",
+          "valueStart",
+          "valueStartSource",
+          "valueRange",
+          "valueRangeSource",
+          "endingStyle",
+          "indicatorImage",
+          "startX",
+          "startY",
+          "endX",
+          "endY",
+          "barWidth",
+          "offsetX",
+          "offsetY"
+        ],
+        "Slot": [
+          "name",
+          "type",
+          "movable"
+        ],
+        "Slot/Item": [
+          "ref"
+        ],
+        "Slot/Position": [
+          "x",
+          "y"
+        ],
+        "Widget": [
+          "name",
+          "widgetName",
+          "groupType",
+          "jumpApp",
+          "args",
+          "w",
+          "h",
+          "editBox",
+          "preview",
+          "flex_direction",
+          "justify_content",
+          "align_content",
+          "align_items",
+          "gap"
+        ],
+        "Widget/Item": [
+          "ref",
+          "x",
+          "y"
+        ]
+      },
+      "exclude": {},
+      "values": {
+        "Watchface": {
+          "SKU": [
+            "false"
+          ],
+          "advanced": [
+            "false"
+          ],
+          "interactive": [
+            "false"
+          ],
+          "support_literal": [
+            "false"
+          ]
+        },
+        "Theme": {
+          "isPhotoAlbumWatchface": [
+            "false",
+            "true"
+          ]
+        }
+      }
+    }
+  },
+  "binary": {
+    "header": {
+      "size": 168,
+      "combinationFlagsBase": 32,
+      "fixedFields": [
+        {
+          "offset": 0,
+          "encoding": "hex",
+          "value": "5AA53412"
+        },
+        {
+          "offset": 6,
+          "encoding": "uint8",
+          "value": 1
+        },
+        {
+          "offset": 10,
+          "encoding": "uint8",
+          "value": 1
+        },
+        {
+          "offset": 16,
+          "encoding": "uint32le",
+          "value": 2048
+        }
+      ]
+    },
+    "resourceEncoding": {
+      "imageValuesParameterDefault": 1000,
+      "imageValuesParameterMode": "attribute",
+      "progressParameterDefault": 1000,
+      "indexed8Dithering": "floyd-steinberg",
+      "imageArrayIndexed8Dithering": "floyd-steinberg"
+    }
+  },
+  "dataSources": {
+    "catalog": "vela",
+    "policy": "all-known",
+    "include": [],
+    "exclude": [],
+    "allowRawCodes": true,
+    "codeOverrides": {}
+  }
+}

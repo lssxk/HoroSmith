@@ -1,0 +1,557 @@
+{
+  "schema": "vfc.devices/1",
+  "_note": [
+    "机型差异全部收敛到本文件，引擎不写 if-分支。",
+    "未知字段一律写 0 / \"todo\" / null，并在 _todo 里写清取样方式，禁止猜测填数。",
+    "status: ready=解析+打包都通过 / partial=仅解析 / planned=未接入"
+  ],
+  "_font_note": [
+    "字号/字符集/边距一律写在本文件；引擎代码不写死分辨率或字号。",
+    "font.<role>.size = em 像素（unitsPerEm 缩放到该像素数），不是帧高；帧高由字体 ascent+descent 推导。",
+    "frames 是图集帧序：前 10 帧数字 0..9，第 11 帧负号，第 12 帧小数点（A 级实测，见 docs/font-atlas-spec.md §5）。",
+    "其他机型没有 font 字段时不报错：按 font_defaults.roles[role].ratio × 画布短边推导；分辨率也未知（planned,size=[0,0]）时退回 fallback_size。"
+  ],
+  "types_standard": [
+    "layout",
+    "image",
+    "imageArray",
+    "sprite",
+    "file",
+    "translation",
+    "dataItem",
+    "slot",
+    "widget"
+  ],
+  "font_defaults": {
+    "_note": [
+      "ratio 由 O62 464 短边实测字号 72/36/24 反推：0.1552 / 0.0776 / 0.0517（不是任意填数）。",
+      "fallback_size 只在本机型分辨率未知（size=[0,0]）时使用，避免 ratio×0 得到非法字号。",
+      "chars 是图集字符集；frames 顺序即 ImageNumber 帧序。"
+    ],
+    "roles": {
+      "large_time": {
+        "ratio": 0.1552,
+        "fallback_size": 72,
+        "frames": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "-",
+          "."
+        ]
+      },
+      "small_time": {
+        "ratio": 0.0776,
+        "fallback_size": 36,
+        "frames": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "-",
+          "."
+        ]
+      },
+      "label": {
+        "ratio": 0.0517,
+        "fallback_size": 24,
+        "frames": [
+          "0",
+          "1",
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "A",
+          "B",
+          "C",
+          "D",
+          "E",
+          "F",
+          "G",
+          "H",
+          "I",
+          "J",
+          "K",
+          "L",
+          "M",
+          "N",
+          "O",
+          "P",
+          "Q",
+          "R",
+          "S",
+          "T",
+          "U",
+          "V",
+          "W",
+          "X",
+          "Y",
+          "Z",
+          "a",
+          "b",
+          "c",
+          "d",
+          "e",
+          "f",
+          "g",
+          "h",
+          "i",
+          "j",
+          "k",
+          "l",
+          "m",
+          "n",
+          "o",
+          "p",
+          "q",
+          "r",
+          "s",
+          "t",
+          "u",
+          "v",
+          "w",
+          "x",
+          "y",
+          "z",
+          ":",
+          ".",
+          "/",
+          "%"
+        ]
+      }
+    }
+  },
+  "devices": {
+    "O62": {
+      "name": "小米手表 4 / S4 / S4 eSIM",
+      "family": "O62",
+      "aliases": [
+        "O62",
+        "o62",
+        "ws4",
+        "ws4-",
+        "mijia.watch.o62",
+        "mijia.watch.o62lte",
+        "watch4",
+        "watch s4"
+      ],
+      "status": "ready",
+      "size": [
+        464,
+        464
+      ],
+      "signs": [
+        "index256",
+        "gray",
+        "index16"
+      ],
+      "default_sign": "index256",
+      "rle": "v20",
+      "alpha": "auto",
+      "layout": {
+        "file_header": 168,
+        "face_header": 88,
+        "face_name": 72,
+        "face_block": 160,
+        "face_table_at": "0xA8",
+        "record_len": 16,
+        "note": "face_i 块起点 = 0xA8 + 160*i（88B 结构头 + 72B 名字块）；预览指针在文件头 +0x20 与 face0 +0x04 两处"
+      },
+      "types": [
+        "layout",
+        "image",
+        "imageArray",
+        "sprite",
+        "file",
+        "translation",
+        "dataItem",
+        "slot",
+        "widget"
+      ],
+      "font": {
+        "large_time": {
+          "size": 72,
+          "frames": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "-",
+            "."
+          ]
+        },
+        "small_time": {
+          "size": 36,
+          "frames": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "-",
+            "."
+          ]
+        },
+        "label": {
+          "size": 24,
+          "frames": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "A",
+            "B",
+            "C",
+            "D",
+            "E",
+            "F",
+            "G",
+            "H",
+            "I",
+            "J",
+            "K",
+            "L",
+            "M",
+            "N",
+            "O",
+            "P",
+            "Q",
+            "R",
+            "S",
+            "T",
+            "U",
+            "V",
+            "W",
+            "X",
+            "Y",
+            "Z",
+            "a",
+            "b",
+            "c",
+            "d",
+            "e",
+            "f",
+            "g",
+            "h",
+            "i",
+            "j",
+            "k",
+            "l",
+            "m",
+            "n",
+            "o",
+            "p",
+            "q",
+            "r",
+            "s",
+            "t",
+            "u",
+            "v",
+            "w",
+            "x",
+            "y",
+            "z",
+            ":",
+            ".",
+            "/",
+            "%"
+          ]
+        }
+      },
+      "install": {
+        "channel": "spp",
+        "note": "BR/EDR SPP + 应用层 L1 帧；握手 CMD_L1START_REQ，分片 12,290B，见 docs/design-v1.md §6.6"
+      },
+      "golden": [
+        "samples/O62/"
+      ],
+      "_todo": [
+        "读写双侧已通：逐字节回环 3/3（tests/roundtrip.py）",
+        "打包为「模板替换式」：可换单图 + 重算 size/offset；新增记录/图集替换属 M5",
+        "元素/控件 blob 字段未拆解：见风险 A1",
+        "font 三档已按 464 短边实测 72/36/24 填好；帧尺寸/基线由字体度量推导，不是常数"
+      ]
+    },
+    "n67": {
+      "name": "小米手环 9 Pro",
+      "family": "mi8pro",
+      "aliases": [
+        "n67",
+        "9p",
+        "miwear.watch.n67"
+      ],
+      "status": "planned",
+      "size": [
+        0,
+        0
+      ],
+      "signs": [
+        "index256",
+        "rgb888"
+      ],
+      "default_sign": "index256",
+      "rle": "v20",
+      "alpha": "auto",
+      "install": {
+        "channel": "ble",
+        "status": "todo",
+        "note": "BLE + 鉴权；v1.1 交付"
+      },
+      "golden": [
+        "samples/n67/"
+      ],
+      "_todo": [
+        "缺真实样本包：抓一个 9p 表盘包后读 description.xml 的 size 与 capability.json",
+        "尺寸未知，禁止填猜测值",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "ws3": {
+      "name": "小米手表 S3",
+      "family": "ws3",
+      "aliases": [
+        "n62",
+        "ws3",
+        "mijia.watch.n62"
+      ],
+      "status": "planned",
+      "size": [
+        0,
+        0
+      ],
+      "signs": [
+        "index256"
+      ],
+      "rle": "v20",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [
+        "samples/ws3/"
+      ],
+      "_todo": [
+        "v2 接入；需样本包 + 确认面头布局是否与 O62 相同",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "ws4s": {
+      "name": "小米手表 4 Sport",
+      "family": "ws4s",
+      "aliases": [
+        "n62s",
+        "ws4s",
+        "mijia.watch.n62s"
+      ],
+      "status": "planned",
+      "size": [
+        0,
+        0
+      ],
+      "signs": [
+        "index256"
+      ],
+      "rle": "v20",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [
+        "samples/ws4s/"
+      ],
+      "_todo": [
+        "v2；注意不要与 O62 混为一类（二进制大类不同）",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "P62": {
+      "name": "小米手表 S5",
+      "family": "P62",
+      "aliases": [
+        "p62",
+        "S5",
+        "miwear.watch.p62"
+      ],
+      "status": "planned",
+      "size": [
+        0,
+        0
+      ],
+      "signs": [
+        "index256"
+      ],
+      "rle": "v20",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [
+        "samples/P62/"
+      ],
+      "_todo": [
+        "v2",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "mi8": {
+      "name": "小米手环 8",
+      "family": "mi8",
+      "aliases": [
+        "m66",
+        "mi8",
+        "miwear.watch.m66"
+      ],
+      "status": "planned",
+      "size": [
+        0,
+        0
+      ],
+      "signs": [
+        "index256"
+      ],
+      "rle": "v20",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [
+        "samples/mi8/"
+      ],
+      "_todo": [
+        "v2；手环族尺寸/布局待样本",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "mi8pro": {
+      "name": "手环 8 Pro / 9 / 9 Pro / 10 / 红米手表 4·5·6",
+      "family": "mi8pro",
+      "aliases": [
+        "m67",
+        "n65",
+        "n66",
+        "o65",
+        "o66",
+        "p65",
+        "miwear.watch.n66"
+      ],
+      "status": "planned",
+      "size": [
+        0,
+        0
+      ],
+      "signs": [
+        "index256",
+        "rgb888"
+      ],
+      "rle": "v20",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [
+        "samples/mi8pro/"
+      ],
+      "_todo": [
+        "v2；n66 强制 RGB888（sign=0x05），其余与 mi8pro 同族",
+        "一族多机型：按 deviceType 再细分 profile",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "mi7pro": {
+      "name": "小米手环 7 Pro",
+      "family": "mi7pro",
+      "aliases": [
+        "l67",
+        "hqbd3.watch.l67"
+      ],
+      "status": "planned",
+      "size": [
+        220,
+        358
+      ],
+      "signs": [
+        "index256"
+      ],
+      "rle": "v11",
+      "alpha": "pointer-none",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [
+        "samples/mi7pro/"
+      ],
+      "_todo": [
+        "不同压缩族（RLEv11），rle.py 里已有接口占位",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    },
+    "mi7": {
+      "name": "小米手环 7（ZIP 工程）",
+      "family": "mi7",
+      "aliases": [
+        "l66",
+        "miwear.watch.l66"
+      ],
+      "status": "out-of-scope",
+      "size": [
+        192,
+        490
+      ],
+      "signs": [],
+      "rle": "none",
+      "install": {
+        "channel": "ble",
+        "status": "todo"
+      },
+      "golden": [],
+      "_todo": [
+        "不是二进制表盘包，是 Zepp OS ZIP 工程，v1 不做",
+        "font 字段未填：等真实样本后按 font_defaults 校准"
+      ],
+      "types": []
+    }
+  }
+}

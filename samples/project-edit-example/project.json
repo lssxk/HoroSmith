@@ -1,0 +1,115 @@
+{
+  "version": 2,
+  "target": "O62",
+  "name": "示例表盘：可编辑版（坐标 / 字段 / 图集 / 新增记录）",
+  "canvas": {
+    "w": 464,
+    "h": 464
+  },
+  "template": "../../samples/O62/sample1.bin",
+  "images": [
+    {
+      "key": "0x02000001",
+      "src": "bg.png",
+      "sign": "index256"
+    },
+    {
+      "key": "0x02000002",
+      "src": "badge.png",
+      "sign": "index256"
+    }
+  ],
+  "arrays": [
+    {
+      "key": "0x03000006",
+      "srcs": [
+        "badge.png",
+        "badge.png",
+        "badge.png",
+        "badge.png",
+        "badge.png",
+        "badge.png",
+        "badge.png"
+      ],
+      "sign": "index256"
+    }
+  ],
+  "edits": [
+    {
+      "key": "0x00000004",
+      "face": 0,
+      "set": {
+        "x": 40,
+        "y": 130
+      }
+    },
+    {
+      "key": "0x07000005",
+      "face": 0,
+      "set": {
+        "parameter": 500,
+        "render_rule": "hideWhenOutRange",
+        "values": [
+          0,
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "key": "0x09000000",
+      "face": 0,
+      "set": {
+        "name": "我的卡路里",
+        "jump_app": "heartrate",
+        "items": [
+          {
+            "x": 10,
+            "y": 12,
+            "ref": "0x07000000"
+          }
+        ]
+      }
+    }
+  ],
+  "add": {
+    "elements": [
+      {
+        "face": 0,
+        "ref": "0x0200000A",
+        "x": 400,
+        "y": 430
+      },
+      {
+        "face": 0,
+        "ref": "0x03000014",
+        "x": 380,
+        "y": 430
+      }
+    ],
+    "images": [
+      {
+        "face": 0,
+        "index": 10,
+        "src": "badge.png",
+        "sign": "index256"
+      }
+    ],
+    "image_arrays": [
+      {
+        "face": 0,
+        "index": 20,
+        "srcs": [
+          "badge.png",
+          "badge.png",
+          "badge.png"
+        ],
+        "sign": "index256"
+      }
+    ]
+  },
+  "aod": {
+    "enabled": true,
+    "elements": []
+  }
+}

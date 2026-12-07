@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- 修改自 VelaWatchFaceEditor（GPL-3.0，作者 YULIANGMAX），2026-12-10：
+     viewport 加 viewport-fit=cover + user-scalable=no，theme-color 改浅色（Android 15 边到边与软键盘适配）
+     上游：vendor/VelaWatchFaceEditor/src/index.html；改动明细见 app-web/MODIFICATIONS.md。 -->
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- 2026-12-10：viewport-fit=cover 让 env(safe-area-inset-*) 在 Android 15 强制边到边时生效；
+         user-scalable=no 防止浏览器的双指缩放和画布的捏合缩放打架。 -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f5ef" />
+    <meta
+      name="description"
+      content="由 Vela 设备定义驱动编译的 manifest.xml 表盘编辑器"
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Vela 表盘编辑器 · Vela Watch Face Editor</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/app/main.tsx"></script>
+  </body>
+</html>

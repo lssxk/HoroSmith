@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<watch>
+    <shape>round</shape>
+    <name>HoroSmith 示例</name>
+    <deviceType>O62</deviceType>
+    <version>1.0.0</version>
+    <size>464x464</size>
+    <author>HoroSmith</author>
+    <pkgName>123456789</pkgName>
+    <watchOS>vela</watchOS>
+    <_id>demo0001</_id>
+    <imageFormat>indexed8</imageFormat>
+    <imageCompression>true</imageCompression>
+    <editorVersion>2.0.0-dev.1</editorVersion>
+    <webVersionCreatedAt>2026-12-05T00:00:00+08:00</webVersionCreatedAt>
+    <editorVersionCreatedAt>2.0.0-dev.1</editorVersionCreatedAt>
+    <webVersionUpdatedAt>2026-12-05T00:00:00+08:00</webVersionUpdatedAt>
+    <editorVersionUpdatedAt>2.0.0-dev.1</editorVersionUpdatedAt>
+    <watchfaceType>normal</watchfaceType>
+    <imageArrayRamMethod>whole</imageArrayRamMethod>
+    <_recolorEnable>false</_recolorEnable>
+    <webVersionExportAt>2026-12-05T00:00:00+08:00</webVersionExportAt>
+    <editorVersionExportAt>2.0.0-dev.1</editorVersionExportAt>
+</watch>

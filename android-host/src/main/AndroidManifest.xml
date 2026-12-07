@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 离线承诺：不申请 INTERNET / 蓝牙 / NFC / USB（见 docs/architecture.md ADR-07）。
+         2026-12-06（dev.8）：导出改为直接写「下载/制作表盘导出/」。
+         Android 10+ 走 MediaStore，不需要任何权限；只有 Android 8–9 写公共下载目录需要
+         WRITE_EXTERNAL_STORAGE，且用 maxSdkVersion=28 限定，高版本不会申请也不显示该权限。 -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+    <!-- 2026-12-07（dev.9）：用户要求「直接申请储存权限」。
+         Android 11+ 上 WRITE_EXTERNAL_STORAGE 完全失效，写公共「下载」目录只有两条路：
+         MediaStore（无需权限，但部分 ROM 会拒绝）或「所有文件访问权限」。
+         这里声明后者，但**不会自动弹窗**：只在用户于导出面板点「授予存储权限」时跳系统设置页；
+         不授予也能导出（退到应用专属目录），所以不会挡住任何已有功能。 -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+
+    <!-- 2026-12-10：targetSdk 35 在 Android 15 上默认开预测式返回，
+         会让 MainActivity.onBackPressed() 收不到事件（返回键直接退出应用）。
+         这里显式关掉，保持"逐级返回"的现有行为。 -->
+    <application
+        android:allowBackup="false"
+        android:enableOnBackInvokedCallback="false"
+        android:label="表盘编辑器"
+        android:supportsRtl="false"
+        android:theme="@style/Theme.HoroSmith">
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
