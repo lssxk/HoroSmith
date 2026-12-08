@@ -711,7 +711,9 @@ APK（正式 keystore `vela-release` 签名，证书 SHA-256 与 dev.14 一致�
 
 **版本**：versionName 仍 `2.1.1`，versionCode **212 → 213**（`android-host/build.gradle.kts` 与
 `app/core/about-manifest.json` 两处同步；`package.json` / 源码 tag `v2.1.1` 不变）。
-**本轮按用户要求已推送 GitHub（`main` + tag `v2.1.1`）**；APK 未发 Release，只作本地产物与签名材料留档。
+**本轮按用户要求已推送 GitHub（`main` + tag `v2.1.1`），并发布 Release `v2.1.1`**
+（<https://github.com/lssxk/HoroSmith/releases/tag/v2.1.1>，附件 `horosmith-2.1.1-213-release.apk` 1,964,428 字节
+/ SHA-256 `b82d9fea…d1d0b` + `sha256.txt`）；本地产物与签名材料另在 `apk构建/2.1.1-213/`。
 `python3 app-web/scripts/check-compliance.py` → 通过（16 组件 / 12 传递依赖 / 3 份许可证 / **2.1.1 · 213**）。
 
 ### ▶ 下一步（V0.3）

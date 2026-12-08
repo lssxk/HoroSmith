@@ -15,7 +15,7 @@
 | 产品 | **只有 Android 端**。最终产品是 Android App：React 19 + TypeScript + Vite（[`app-web/`](app-web)）实现全部产品逻辑，Android 侧是极薄 Kotlin WebView 壳（[`android-host/`](android-host)）。 |
 | 格式引擎 | TypeScript 双向编解码（`full` 造盘已实现 / `patch` 改盘未开工），以 [`vendor/VelaWatchFaceEditor`](vendor/VelaWatchFaceEditor)（GPL-3.0 上游）为基座扩展。 |
 | 验收 oracle | Python `vfc`（3.10+，零依赖）为**冻结 oracle**，只用于验收，不随 App 分发。 |
-| 当前版本 | **2.1.1**（versionCode 213），正式签名 v1 + v2 + v3；**2.1.1 源码已推送 GitHub（tag `v2.1.1`）**，APK 为本地构建、**未发 Release**（已发布版本为 tag `v2.1.0`）。 |
+| 当前版本 | **2.1.1**（versionCode 213），正式签名 v1 + v2 + v3；源码已推送 GitHub（tag `v2.1.1`），**Release `v2.1.1` 已发布**（附 release APK + `sha256.txt`）。 |
 | 现状 | 造盘闭环已打通：新建工程（可选 16 款机型）→ 手机选图 / 一键添加组件 → 画布拖动 + 四角缩放 → 多套普通样式 + AOD → 导出裸 `resource.bin`（本轮示例产物 `vfc verify` `images=7 ok=7 bad=0`；历史 golden 回环 `vfc rebuild` 幂等）。 |
 | 未完成 | 打开 / 改造已有表盘（V0.4、V0.5）、安装到手表（V0.7 只留接口；**Android APK 内 ADB 不可用**，仅桌面 Tauri 构建启用）。 |
 | 源码仓库 | <https://github.com/lssxk/HoroSmith> |
