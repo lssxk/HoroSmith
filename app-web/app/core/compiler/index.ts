@@ -103,7 +103,11 @@ function numeric(value: string | undefined, fallback = 0): number {
 }
 
 function imageFormat(resource: WatchfaceResource): ImageFormat {
-  const format = resource.attrs.format ?? "RGBA32";
+  // 修改（HoroSmith 2026-12-07，2.1.1 修订）：默认格式改为 indexed8。
+  // 9 份真实 O62 表盘包（含第三方面板产物）的图像块**全部**是 sign=0x10 indexed8，
+  // RGBA32 没有任何样本支撑，而且单张 1536×1152 的 RGBA32 解压要 7 MB —— 真机装上去就是
+  // 无限重启（用户实测 resource (14).bin）。indexed8 同尺寸只要 1/4 内存、1/4 体积。
+  const format = resource.attrs.format ?? "indexed8";
   if (format !== "RGBA32" && format !== "RGB565A8" && format !== "indexed8") throw new Error(`未知图片格式 ${format}`);
   return format;
 }

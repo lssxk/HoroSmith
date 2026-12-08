@@ -80,6 +80,23 @@ describe("素材写回与扫描合并", () => {
     expect(mocks.write).toHaveBeenCalledTimes(1);
   });
 
+  it("扫描合并：把缩放前的原始素材带到磁盘版本上（否则「还原原始尺寸」会消失）", () => {
+    clearAssetWritePending(["art/a.png"]);
+    const memory: ProjectAsset = {
+      ...asset("art/a.png", 100),
+      originalBlob: new Blob(["original"]),
+      originalWidth: 200,
+      originalHeight: 200,
+    };
+    const disk = asset("art/a.png", 100);
+    const merged = mergePendingAssets({ "art/a.png": disk }, { "art/a.png": memory });
+    expect(merged["art/a.png"]?.originalBlob).toBe(memory.originalBlob);
+    expect(merged["art/a.png"]?.originalWidth).toBe(200);
+    expect(merged["art/a.png"]?.width).toBe(100);
+    // 已经带上原始素材的磁盘对象不再被反复替换（避免每次扫描都产生新对象）
+    expect(mergePendingAssets(merged, { "art/a.png": memory })).toBe(merged);
+  });
+
   it("没有 pending 时直接复用磁盘快照（不产生多余对象）", () => {
     const disk = { "art/a.png": asset("art/a.png", 10) };
     clearAssetWritePending(["art/a.png"]);

@@ -1,10 +1,11 @@
 /**
  * 修改自 VelaWatchFaceEditor（GPL-3.0，作者 YULIANGMAX），2026-12-10：
- * 新增 isMobile/tabRequest/onUseAsset 与素材删除按钮；同一 ImageArray 折叠为图集节点；目录扫描与 pending 素材合并；手机素材页默认收起原始资源表
+ * 新增 isMobile/tabRequest/onOpenAsset 与素材删除按钮；同一 ImageArray 折叠为图集节点；目录扫描与 pending 素材合并；手机素材页默认收起原始资源表
+ * 修改（2026-12-07，2.1.1）：元素页支持长按左侧手柄拖动排序（触屏没有 HTML5 拖放）
  * 上游：vendor/VelaWatchFaceEditor/src/components/Sidebar.tsx；改动明细见 app-web/MODIFICATIONS.md。
  */
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -42,10 +43,10 @@ import {
   renameResourceFile,
   renameResourceFolder,
   writeResourceAssets,
-  loadAssetMetadata,
   type AssetImportCandidate,
   type ResourceFileProgress,
 } from "../core/projectIO";
+import { prepareImportedAsset } from "../core/assetImport";
 import { RESOURCE_DEFINITION_MAP } from "../editor/manifestEditorSchema";
 import { measureResource } from "../core/measure";
 import { getResourceName, isImageAsset, isPreviewResource, isReservedAssetFolder, normalizePath, type ProjectAsset, type WatchfacePreviewContext, type WatchfaceProject, type WatchfaceResource } from "../core/model";
@@ -216,6 +217,7 @@ function AssetTreeBranch({
   onCreateFolder,
   onRenameFolder,
   onDeleteFolder,
+  onDeleteAtlas,
 }: {
   node: AssetTreeNode;
   depth: number;
@@ -237,6 +239,7 @@ function AssetTreeBranch({
   onCreateFolder: (parentFolder: string) => void;
   onRenameFolder: (path: string) => void;
   onDeleteFolder: (path: string) => void;
+  onDeleteAtlas: (node: AssetTreeNode) => void;
 }) {
   const isCollapsed = node.synthetic ? !expandedAtlases.has(node.path) : collapsed.has(node.path);
   const toggle = () => (node.synthetic ? onToggleAtlas(node.path) : onToggleFolder(node.path));
@@ -305,7 +308,23 @@ function AssetTreeBranch({
           <strong>{node.name}</strong>
           <small>{synthetic ? `图集 ${node.files.length}` : node.folders.size + node.files.length}</small>
         </button>
-        {synthetic ? null : (
+        {synthetic ? (
+          // 新增（HoroSmith 2026-12-07，2.1.1 修订，用户要求）：文件页可以直接删掉整个图集。
+          // 以前折叠出来的「图集 · xxx」节点是纯展示节点，没有任何操作入口 ——
+          // 想删掉一整套数字图集只能一张一张删（12 张）。
+          <div className="asset-folder-actions" onDoubleClick={(event) => event.stopPropagation()}>
+            <button
+              className="is-danger"
+              onClick={(event) => {
+                event.stopPropagation();
+                onDeleteAtlas(node);
+              }}
+              title="删除整个图集（连同图集资源）"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ) : (
           <div
             className="asset-folder-actions"
             onDoubleClick={(event) => event.stopPropagation()}
@@ -346,6 +365,7 @@ function AssetTreeBranch({
               onCreateFolder={onCreateFolder}
               onRenameFolder={onRenameFolder}
               onDeleteFolder={onDeleteFolder}
+              onDeleteAtlas={onDeleteAtlas}
             />
           ))}
           {files.map((asset) => (
@@ -622,12 +642,13 @@ export function Sidebar({
   projectDirectory,
   isMobile = false,
   tabRequest,
-  onUseAsset,
+  onOpenAsset,
 }: {
   projectDirectory: FileSystemDirectoryHandle | null;
   isMobile?: boolean;
   tabRequest?: { tab: SidebarTab; nonce: number } | null;
-  onUseAsset?: (path: string) => void;
+  /** 单击素材：打开属性页（不再直接放到画布）。 */
+  onOpenAsset?: (path: string) => void;
 }) {
   const project = useEditorStore((state) => state.project);
   const selectedThemeId = useEditorStore((state) => state.selectedThemeId);
@@ -647,6 +668,15 @@ export function Sidebar({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [draggedLayoutId, setDraggedLayoutId] = useState<string | null>(null);
   const [dropTargetLayout, setDropTargetLayout] = useState<{ id: string; position: "before" | "after" } | null>(null);
+  /**
+   * 新增（HoroSmith 2026-12-07，2.1.1，真机反馈）：元素页要能长按左侧手柄拖动排序。
+   *
+   * 旧实现只有 HTML5 `draggable` 拖放，触屏 WebView 里手指拖动根本不触发 dragstart；
+   * 手机上唯一能排序的入口是长按后的右键菜单（逐项上移/下移），很难用。
+   * 这里给手柄加 Pointer 事件：长按 400ms 进入拖动，手指移动时命中下方行、松手即重排。
+   */
+  const layoutListRef = useRef<HTMLDivElement | null>(null);
+  const layoutLongPressRef = useRef<{ layoutId: string; startX: number; startY: number; timer: ReturnType<typeof setTimeout> | null } | null>(null);
   const [draggedResourceId, setDraggedResourceId] = useState<string | null>(null);
   const [dropTargetResource, setDropTargetResource] = useState<{ id: string; position: "before" | "after" } | null>(null);
   const [activeFolder, setActiveFolder] = useState("");
@@ -1058,9 +1088,12 @@ export function Sidebar({
     const raw = createAssetImportCandidates(files, targetFolder);
     if (raw.length === 0) return;
     // 2026-12-05：导入时补量像素尺寸，组件才能按真实大小落点（否则先落在 0×0 处）。
+    // 修复（HoroSmith 2026-12-08，2.1.1）：JPG / WebP / GIF / BMP 在这里统一转成 PNG ——
+    // 表盘格式只认 PNG，不转的话导出会被「图片资源必须使用 PNG」拦住。
     const incoming: AssetImportCandidate[] = [];
     for (const candidate of raw) {
-      incoming.push({ ...candidate, asset: await loadAssetMetadata(candidate.asset) });
+      const prepared = await prepareImportedAsset(candidate.asset);
+      incoming.push({ ...candidate, asset: prepared.asset });
     }
     const assets = { ...project.assets };
     const folders = new Set(project.assetFolders ?? []);
@@ -1379,6 +1412,85 @@ export function Sidebar({
     }
   };
 
+  /**
+   * 新增（HoroSmith 2026-12-07，2.1.1 修订，用户要求）：文件页删除整个图集。
+   *
+   * 图集在文件页是「同一 ImageArray 的成员文件折叠成一个节点」；点节点上的垃圾桶 =
+   * 把这个图集的全部帧一起删掉，并同时移除引用这些帧的 ImageArray 资源（否则会留下
+   * 一个指向不存在文件的图集，导出时又要靠自动修复去补图）。画布上引用这个图集的组件
+   * 会在资源被删除后一起移除（与「删除资源」的既有行为一致）。
+   */
+  const deleteAtlasGroup = async (node: AssetTreeNode) => {
+    const files = node.files.slice();
+    if (files.length === 0) return;
+    const atlasLabel = node.name.replace(/^图集 · /, "");
+    const targetResources = useEditorStore.getState().project.resources.filter((resource) => {
+      if (resource.type !== "ImageArray") return false;
+      return resource.children.some((child) => files.some((file) => normalizePath(child.attrs.src ?? "") === normalizePath(file.path)));
+    });
+    const usedOnCanvas = targetResources.some((resource) => {
+      const name = getResourceName(resource);
+      return useEditorStore.getState().project.themes.some((theme) => theme.layouts.some((layout) => layout.attrs.ref === `@${name}`));
+    });
+    const ok = await dialogManager.confirm({
+      title: `删除图集「${atlasLabel}」`,
+      message: `将永久删除这个图集的 ${files.length} 张图片`
+        + (targetResources.length > 0 ? `，并移除对应的图集资源「${targetResources.map((resource) => getResourceName(resource)).join("、")}」（引用它的组件也会一并移除）` : "")
+        + (usedOnCanvas ? "；画布上引用它的组件会一起被移除" : "")
+        + "。此操作无法恢复。",
+      confirmText: "永久删除",
+      danger: true,
+    });
+    if (!ok) return;
+    startResourceMutation();
+    try {
+      for (const file of files) {
+        if (projectDirectory) await deleteResourceFile(projectDirectory, file.path);
+      }
+      for (const file of files) {
+        if (!removeAsset(file.path)) {
+          void dialogManager.alert({ title: "状态同步提示", message: "图集文件已从磁盘删除，但编辑器状态未能同步，请等待资源管理自动刷新", type: "warning" });
+          break;
+        }
+      }
+      // 删掉图集资源，并级联删掉引用它（@名字）的组件（例如帧动画 Sprite），
+      // 否则会留下指向不存在图集的空壳，导出时又得靠自动修复补图。
+      const removedIds = new Set(targetResources.map((resource) => resource.id));
+      const removedNames = new Set(targetResources.map((resource) => getResourceName(resource)));
+      let cascaded = true;
+      while (cascaded) {
+        cascaded = false;
+        for (const resource of useEditorStore.getState().project.resources) {
+          if (removedIds.has(resource.id)) continue;
+          const attrsList = [resource.attrs, ...resource.children.map((child) => child.attrs)];
+          const referencesRemoved = attrsList.some((attrs) => Object.values(attrs).some(
+            (value) => typeof value === "string" && value.startsWith("@") && removedNames.has(value.slice(1)),
+          ));
+          if (!referencesRemoved) continue;
+          removedIds.add(resource.id);
+          removedNames.add(getResourceName(resource));
+          cascaded = true;
+        }
+      }
+      for (const name of removedNames) {
+        const ref = `@${name}`;
+        for (const theme of useEditorStore.getState().project.themes) {
+          for (const layout of theme.layouts) {
+            if (layout.attrs.ref === ref) removeLayout(theme.id, layout.id);
+          }
+        }
+      }
+      for (const resourceId of removedIds) removeResource(resourceId);
+      setSelectedAssetPaths((current) => new Set([...current].filter((entry) => !files.some((file) => file.path === entry))));
+      selectionAnchorRef.current = "";
+      toast(`已删除图集「${atlasLabel}」（${files.length} 张）`);
+    } catch (error) {
+      void dialogManager.alert({ title: "删除图集失败", message: error instanceof Error ? error.message : "删除图集失败", type: "error" });
+    } finally {
+      finishResourceMutation();
+    }
+  };
+
   /** 新增（dev.8）：删除资源（手机上以前没有入口，只能靠桌面右键菜单）。 */
   const deleteResourceById = async (resourceId: string) => {
     const resource = useEditorStore.getState().project.resources.find((entry) => entry.id === resourceId);
@@ -1607,6 +1719,89 @@ export function Sidebar({
     }
   };
 
+  // ── 元素（布局）长按拖动排序（2.1.1）────────────────────────────────────
+  const cancelLayoutLongPress = useCallback(() => {
+    const pending = layoutLongPressRef.current;
+    if (pending?.timer) clearTimeout(pending.timer);
+    layoutLongPressRef.current = null;
+  }, []);
+
+  /** 手指当前压在哪一行：返回目标行 id、它在数据里的真实下标、以及上下半区。 */
+  const layoutRowUnderPointer = (clientX: number, clientY: number) => {
+    const element = document.elementFromPoint(clientX, clientY);
+    const row = element?.closest?.(".layout-row") as HTMLElement | null;
+    if (!row || !layoutListRef.current?.contains(row)) return null;
+    const id = row.dataset.layoutId;
+    const index = Number(row.dataset.layoutIndex);
+    if (!id || !Number.isFinite(index)) return null;
+    const rect = row.getBoundingClientRect();
+    return { id, index, position: clientY < rect.top + rect.height / 2 ? "before" as const : "after" as const };
+  };
+
+  const commitLayoutTouchDrag = () => {
+    const draggedId = draggedLayoutId;
+    const target = dropTargetLayout;
+    setDraggedLayoutId(null);
+    setDropTargetLayout(null);
+    if (!draggedId || !target || !theme) return;
+    const sourceIndex = theme.layouts.findIndex((layout) => layout.id === draggedId);
+    const targetIndex = theme.layouts.findIndex((layout) => layout.id === target.id);
+    if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) return;
+    const finalIndex = target.position === "before"
+      ? (sourceIndex < targetIndex ? targetIndex : targetIndex + 1)
+      : (sourceIndex < targetIndex ? targetIndex - 1 : targetIndex);
+    reorderLayout(theme.id, draggedId, Math.max(0, Math.min(theme.layouts.length - 1, finalIndex)));
+  };
+
+  const onLayoutHandlePointerDown = (layoutId: string) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+    // 鼠标仍然走原来的 HTML5 拖放；这里只接管触屏/手写笔。
+    if (event.pointerType === "mouse") return;
+    cancelLayoutLongPress();
+    const target = event.currentTarget;
+    target.setPointerCapture?.(event.pointerId);
+    layoutLongPressRef.current = {
+      layoutId,
+      startX: event.clientX,
+      startY: event.clientY,
+      timer: setTimeout(() => {
+        const state = layoutLongPressRef.current;
+        if (!state || state.layoutId !== layoutId) return;
+        layoutLongPressRef.current = { ...state, timer: null };
+        setDraggedLayoutId(layoutId);
+        setDropTargetLayout(null);
+        try { navigator.vibrate?.(20); } catch { /* 老 WebView 没有振动 */ }
+      }, 400),
+    };
+  };
+
+  const onLayoutHandlePointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const pending = layoutLongPressRef.current;
+    if (!pending) return;
+    if (pending.timer) {
+      if (Math.abs(event.clientX - pending.startX) > 10 || Math.abs(event.clientY - pending.startY) > 10) {
+        cancelLayoutLongPress();
+      }
+      return;
+    }
+    if (draggedLayoutId !== pending.layoutId) return;
+    event.preventDefault();
+    const hit = layoutRowUnderPointer(event.clientX, event.clientY);
+    setDropTargetLayout((current) => {
+      if (!hit || hit.id === pending.layoutId) return current === null ? current : null;
+      return current?.id === hit.id && current.position === hit.position ? current : { id: hit.id, position: hit.position };
+    });
+  };
+
+  const onLayoutHandlePointerEnd = () => {
+    const pending = layoutLongPressRef.current;
+    if (pending?.timer) {
+      cancelLayoutLongPress();
+      return;
+    }
+    layoutLongPressRef.current = null;
+    if (draggedLayoutId) commitLayoutTouchDrag();
+  };
+
   return (
     <aside className="sidebar panel-surface">
       <nav className="sidebar-tabs" aria-label="编辑器侧栏">
@@ -1617,7 +1812,8 @@ export function Sidebar({
 
       {tab === "layouts" ? (
         <div className="sidebar-content">
-          <div className="layout-list">
+          {isMobile ? <p className="layout-drag-hint">长按左侧手柄拖动，可调整元素层级（越靠上越先画）</p> : null}
+          <div className="layout-list" ref={layoutListRef}>
             {[...(theme?.layouts ?? [])].reverse().map((layout, reverseIndex) => {
               const actualIndex = (theme?.layouts.length ?? 1) - reverseIndex - 1;
               const selected = selection.kind === "layout" && selection.layoutId === layout.id;
@@ -1634,6 +1830,8 @@ export function Sidebar({
                   ref={selected ? selectedLayoutRowRef : undefined}
                   className={rowClassName}
                   key={layout.id}
+                  data-layout-id={layout.id}
+                  data-layout-index={actualIndex}
                   onContextMenu={(event) => {
                     event.preventDefault();
                     event.stopPropagation();
@@ -1674,6 +1872,11 @@ export function Sidebar({
                     <button
                       className="layout-drag-handle"
                       draggable
+                      onPointerDown={onLayoutHandlePointerDown(layout.id)}
+                      onPointerMove={onLayoutHandlePointerMove}
+                      onPointerUp={onLayoutHandlePointerEnd}
+                      onPointerCancel={onLayoutHandlePointerEnd}
+                      onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); }}
                       onDragStart={(event) => {
                         setDraggedLayoutId(layout.id);
                         event.dataTransfer.effectAllowed = "move";
@@ -1725,8 +1928,8 @@ export function Sidebar({
 
       {tab === "resources" ? (
         <div className={`sidebar-content resource-pane${isMobile && !showRawResources ? " is-raw-collapsed" : ""}`}>
-          {isMobile && onUseAsset ? (
-            <MobileAssetLibrary projectDirectory={projectDirectory} onUseAsset={onUseAsset} />
+          {isMobile && onOpenAsset ? (
+            <MobileAssetLibrary projectDirectory={projectDirectory} onOpenAsset={onOpenAsset} />
           ) : null}
           {/* 新增（HoroSmith 2026-12-10，新手改造）：手机上「素材」页默认只显示图片与导入按钮，
               原始资源表（几十种类型）收进「高级」。老用户点一下就能展开，功能一个不少。 */}
@@ -1860,6 +2063,7 @@ export function Sidebar({
               onCreateFolder={createFolder}
               onRenameFolder={renameFolder}
               onDeleteFolder={deleteFolder}
+              onDeleteAtlas={(target) => { void deleteAtlasGroup(target); }}
             />
             {Object.keys(project.assets).length === 0 && (project.assetFolders ?? []).length === 0 ? (
               <div className="empty-state-card">

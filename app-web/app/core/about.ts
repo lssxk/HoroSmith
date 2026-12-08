@@ -29,7 +29,7 @@ export const APP_LICENSE_SHORT = "GPL-3.0-or-later";
 export const APP_SOURCE_REPOSITORY = "https://github.com/lssxk/HoroSmith";
 
 /** 对应源码的版本 tag：与 package.json / build.gradle.kts 的版本号一致。 */
-export const APP_SOURCE_TAG = "v2.1.0";
+export const APP_SOURCE_TAG = "v2.1.1";
 
 /** 关于页展示的「对应源码」地址（GPL §6(d)/§13）。 */
 export const APP_SOURCE_URL = `${APP_SOURCE_REPOSITORY}/tree/${APP_SOURCE_TAG}`;

@@ -22,7 +22,7 @@
 | 能力清单 | ✅ 定稿：[`features.md`](features.md)（含「高度自定义」8 条验收定义） |
 | 解码器 / 宿主 | ✅ 规格定稿：[`decoder-spec.md`](decoder-spec.md)、[`android-host.md`](android-host.md)；宿主壳**已实现**（`android-host/`，Kotlin 1197 行），解码器 `full` 已实现、`patch` 未开工 |
 | 安装 | ⏸ 只留接口：[`install-extension.md`](install-extension.md)（V0.7，不实现传输）；App 内「部署到模拟器 / 推送到模拟器…」入口存在（手机「更多」里的那项已按用户要求删掉，dev.25），但 ADB 仅在桌面 Tauri 构建启用，**Android APK 内不可用**（`isTauriApp` 恒 false），传输协议代码不在 APK 运行路径 |
-| 产品代码 | ✅ **2.1.0**（versionCode 210）：`app-web/`（TS/React）+ `android-host/`（Kotlin 1197 行：`MainActivity.kt` 431 / `Bridge.kt` 425 / `SafFs.kt` 331 / `InstallBridge.kt` 10）；造盘闭环 + 手机 UI / 文字样式 / 组件素材 / 抠图 / 导出可靠性（**双通道桥 + 分片重试 + 写入校验 + data: 兜底**）/ 自动保存 / 返回键 / 必填素材自动修复 / 素材页整页滚动 / 关于与捐赠页 / **数字图集帧序映射** / **TTF→数字图集（自定义颜色）** / **打包器回归上游 + 产物自检** / **新手体验与手机深度适配（dev.13）** / **数据源写法自愈 + 分钟/秒组件 + 亮色收口（dev.14）** / **导出按钮修色 + 二次确认 + 去掉模拟器推送入口（dev.25）** / **动效 token + 浮层进场 + 底部导航滑动指示块 + 暖橙选中框 + 按压缩放 + 两处对比度修复（2.1.0）** |
+| 产品代码 | ✅ **2.1.1**（versionCode 213）：`app-web/`（TS/React）+ `android-host/`（Kotlin 1197 行：`MainActivity.kt` 431 / `Bridge.kt` 425 / `SafFs.kt` 331 / `InstallBridge.kt` 10）；造盘闭环 + 手机 UI / 文字样式 / 组件素材 / 抠图 / 导出可靠性（**双通道桥 + 分片重试 + 写入校验 + data: 兜底**）/ 自动保存 / 返回键 / 必填素材自动修复 / 素材页整页滚动 / 关于与捐赠页 / **数字图集帧序映射** / **TTF→数字图集（自定义颜色）** / **打包器回归上游 + 产物自检** / **新手体验与手机深度适配（dev.13）** / **数据源写法自愈 + 分钟/秒组件 + 亮色收口（dev.14）** / **导出按钮修色 + 二次确认 + 去掉模拟器推送入口（dev.25）** / **动效 token + 浮层进场 + 底部导航滑动指示块 + 暖橙选中框 + 按压缩放 + 两处对比度修复（2.1.0）** / **真机反馈 12 项修复 + 日期（星期/年月日）·指针（时分秒）组件 + 导出文件名自定义（2.1.1）** / **真机反馈 15 项（导出体积/写坏表、未上画布资源不进 bin、组合图片入口、自定义字体、视频动图、免责声明、返回二次确认、辅助线遮挡、缩放 ±5%）+ 快速调色板量化（导出 71 s → 0.9 s）（2.1.1）** |
 | 旧 Kotlin 实现 | 🗄 本地归档（不随首发公开；152 用例、4 golden 回环，移植底稿） |
 | Python oracle | ✅ 可用：`vfc/` + `tests/*.py`（V0.5 门禁通过后再归档） |
 | 上游快照 | ✅ 完整（285 文件 / 3.5 MB，与 GitHub main 零差异，2026-11-05 后无新提交；含上游桌面端 `src-tauri/`，不参与产品构建） |
@@ -517,6 +517,202 @@ APK（正式 keystore `vela-release` 签名，证书 SHA-256 与 dev.14 一致�
   `assets/app/index.html` + `assets/app/third-party.json` 均在；
 - `python3 scripts/check-compliance.py` → 通过（16 组件 / 12 传递依赖 / 3 份许可证）；
 - 全仓入库 `.md` 相对链接死链 **0**。
+
+### ✅ 2.1.1 增量（2026-12-07，真机反馈 12 项修复 / 新组件 / 导出可区分）
+
+来源：用户真机使用清单，全部按「先读 `docs/` 再动手」执行。本轮**只改产品代码与表现层**，
+格式引擎、打包器、校验器与 `vendor/` 一行未改；`2.1.1` 正式包仍是 **v1 + v2 + v3** 三套签名。
+
+1. **素材缩成 0×0 / 变纯色 / 画布不显示**：根因是尺寸链里 `Math.round(NaN)` 一路传到
+   `canvas.width = 0`（浏览器把画布设成 0×0，`toBlob` 产出坏 PNG）。
+   `core/layoutPlacement.ts` 的 `scaledSize` 与 `core/resourceScale.ts` 的规划/重采样全部加有限性检查；
+   缩放时**保留原始素材字节**（`ProjectAsset.originalBlob/originalWidth/originalHeight`），之后每次都从原图
+   重采样，所以「缩小 → 放大」能还原清晰度；属性面板新增「还原原始尺寸」。
+2. **素材页改为单击打开属性、长按删除**：单击不再直接 `addResourceToCanvas`（很容易误点多一份图）；
+   素材属性页新增「放到画布中心」卡片，放图入口不丢。
+3. **添加时间先弹属性菜单**：点小时 / 分钟 / 秒后出现「自动配数字图」开关 + 生成颜色（默认关），
+   由用户决定要不要自动铺素材；`componentSetup.addComponentWithDefaults` 支持 `autoAssets / assetColor`。
+4. **手表长按编辑闪方形界面**：方形壁纸四角不透明，O62 是圆屏（464×464 / cornerRadius 232）。
+   新增 `core/visibleArea.ts`，导出前在 `projectRepair` 里把「整块盖住画布且仅作壁纸」的图片按可视区域
+   裁切（圆角外透明），并把 Layout 坐标改回画布对齐；已裁过的图跳过（幂等）。修复结果随编译面板列清单。
+5. **「更多」面板的画布背景下拉超出屏幕**：`PreviewBackgroundDropdown` 按可用空间自动向上翻转并把 top
+   夹在视口内，菜单本体加 `max-height` + 滚动兜底。
+6. **元素页长按左侧手柄拖动排序**：触屏 WebView 不触发 HTML5 `dragover`，新增 Pointer 长按 400ms +
+   按行命中重排；手柄 `touch-action:none`、触屏宽度 34px，列表顶部有操作提示。
+7. **TTF 生成图集的页面显示错误**：`.font-atlas-dialog` 旧宽度 `min(560px,94vw)` 在手机上比
+   `.modal-backdrop` 的内容盒还宽、右侧溢出；改为跟随父容器 + 统一内边距；
+   对话框与抠图对话框统一 `createPortal(document.body)`。
+8. **抠图界面残留上一页的横杠**：属性抽屉是 `z-index:92` 的层叠上下文，抽屉把手（93）会压在
+   对话框上；portal 后对话框独立成层，把手不再穿出。遮罩同时从 `onPointerDown` 改 `onClick`（防穿透）。
+9. **屏幕中上方「属性」按钮点了没反应**：删除画布工具栏里「新建」旁的 `theme-property-btn`
+   （主题属性仍可从「更多 → 表盘样式设置」或底栏「属性」进入）。
+10. **导出文件名可自定义**：项目属性子页新增「导出文件名」（存 `description.xml` 的 `exportFileName`，
+    随工程保存），`core/exportName.ts` 做单段文件名净化并自动补 `.bin`；编译面板与下载路径都用它。
+11. **开始页内容居中**：去掉手机端 `align-items:flex-start`，改为整页居中（`margin:auto` 防小屏裁切）。
+12. **添加页新增日期与指针组件**：日期（星期 / 年 / 月 / 日，文字组件，数据源
+    `dateWeekStringShortCN` / `dateYear` / `dateMonth` / `dateDay`）；指针（时针 / 分针 / 秒针，
+    `DataItemPointer`，`valueRange` 24/60/60，自动生成指针图、颜色可选）。
+
+版本：`package.json` / `package-lock.json` / `android-host/build.gradle.kts` /
+`app/core/about-manifest.json` / `app/core/about.ts` 五处同步 **2.1.1（versionCode 211）**；
+源码 tag `v2.1.1`（**本轮按用户要求暂不推 GitHub**，关于页 tag 会指向尚未发布的 v2.1.1，用户推送后即对齐）。
+
+验证：`tsc -b` 0 error；`vitest run --maxWorkers=1` **54 文件 / 332 条全绿**（新增
+`exportName` 5 条、`visibleArea` 4 条、`resourceScale` 3 条、`layoutPlacement` 1 条、`assetSync` 1 条，
+手机端补「时间属性菜单 / 日期指针列表 / 素材单击与长按」4 条）；`vite build` 成功；
+`python3 scripts/check-compliance.py` 通过（16 组件 / 12 传递依赖 / 3 份许可证 / 2.1.1）；
+`./gradlew :android-host:assembleRelease` **BUILD SUCCESSFUL**；`apksigner verify
+--min-sdk-version 21 --max-sdk-version 35` 报 **v1 / v2 / v3 三种方案齐全**（签名证书 SHA-256 与
+2.1.0 一致：`7D:51:4A:C7…C2:97:23`）。
+
+产物：`apk构建/2.1.1/horosmith-2.1.1-release.apk`，**1,940,486 字节 / SHA-256
+`725d6f5b…3793ba`**；构建记录 `apk构建/2.1.1/build-20261207-0600.log`。同一份 APK 也已复制到
+`/storage/emulated/0/DSHA/vela表盘编辑器正式版签名密钥/`（用户要求的签名材料目录）。
+**按用户要求本轮不推 GitHub**，所以关于页的源码 tag `v2.1.1` 在推送并打 tag 前暂时指向空地址。
+
+**未验证（如实记录）**：本会话设备 shell（root / Shizuku / ADB）通道不可用、DSHA 截屏端点返回
+`SCREEN_TARGET_UNAVAILABLE`，因此**没有安装到真机、也没有截图比对**；本文所有 UI 结论都是
+代码级 + 构建级 + 332 条用例验证，真机手感与手表端「方形闪烁是否消失」需按 §5 真机清单复测。
+
+### ✅ 2.1.1 修订构建（2026-12-07，versionCode 212；真机反馈 15 项：写坏表 / 包体 / 组合图片 / 自定义字体 / 视频动图 / 免责声明）
+
+来源：用户真机使用清单。本轮**修的是「导出会把真机写坏」**这一类最严重的问题，其余是交互与入口。
+格式字段口径未改；所有改动都在「选什么图 / 打进多少像素 / 导出前归一化 / UI 入口」。
+
+**一、真机致命问题（resource (14).bin 无限重启 / resource (15).bin 黑屏 / 单图 6 MB）**
+
+用 `vfc` 对用户导出的 17 份包逐个验：**带图像的 11 份全部 `images bad`**（4 份空工程无图、1 份第三方
+参考包 OK）—— 直接原因有三层，全部在这一轮修掉：
+
+1. **默认图片格式是 RGBA32**（无任何真实样本支撑）：`resource (14).bin` 单张 1536×1152 的 RGBA32
+   解压要 7 MB，手表内存不够 → 无限重启 / 报系统错误 → 恢复出厂。
+   → `manifest-spec.json` / `compiler` 的默认格式改为 **indexed8**；`projectRepair` 把显式写了
+   RGBA32 / RGB565A8 的旧工程**归一化回 indexed8** 并把改动列进编译面板。
+2. **图片可以远超画布**：1536×1152 的图放在 464×464 画布上，画布外的像素永远看不见却照样编码。
+   → 新增 `cropImagesToCanvas`：任何图片按「图片矩形 ∩ 画布」裁切、Layout 的 x/y 同步换算（视觉零差异），
+   单张 6 MB 的包直接回到几百 KB 量级。
+3. **样式预览图引用了那张巨图**：预览块变成 1536×1152 / 807 KB（手表轮盘同样要解压它）。
+   → `normalizeThemePreviewRefs`：预览图必须是指向 `_preview/` 的 **326×326** 缩略图，不合格的清掉并重新生成；
+   `verify.ts` 把「预览块 326×326 indexed8」「图像不得超过画布」列为**出包前硬拦截**。
+4. 顺带修一个隐藏 bug：导出前自动修复会把 `_preview/` 的预览图资源当成「缺少图片」换成占位图
+   （预览块内容因此不对），现在预览资源跳过这一步。
+5. **没放到画布的资源不再打进 bin**：新增 `resourceReachability`（Theme/Layout/预览/背景 + `@引用` 递归），
+   编译只喂可达资源；面板列出「已跳过 N 个没有放到画布上的资源」。工程本身不删资源。
+
+**二、体积与速度**
+
+- 自研快速调色板量化（≤256 色精确调色板；更多色中位切分、不抖动），替换 `image-q` 的固定 4 s/张开销：
+  **示例工程编译 71 s → 0.9 s**，颜色与索引完全确定（SHA 稳定）。
+- 16 款机型的 `indexed8Dithering` 改为 `nearest`：不抖动 → RLE 更小、导出更快（依据见 `vfc/quant.py` 注释）。
+
+**三、功能 / 交互（用户逐条）**
+
+| # | 需求 | 落点 |
+| --- | --- | --- |
+| 1 | 文件页可删除图集 | `Sidebar`：折叠「图集」节点新增删除按钮，一次删整套帧并移除对应 ImageArray 资源（二次确认、提示画布引用） |
+| 2 | 未加入画布的文件不打进 bin | `core/resourceReachability.ts` + `BuildBinDialog` |
+| 3 | 「有些图片提示像素尺寸位置」 | `CanvasStage`：拖动尺寸角标夹在画布内（大图不再把角标推到画布外） |
+| 4 | 单图 6 MB | 上述裁切 + indexed8 + 预览块归一化 |
+| 5 | 装包无限重启 / 黑屏 | 上述 1–4；`verify` 新增画布尺寸/预览块硬校验 |
+| 6 | 组合组件添加图片入口 | `Inspector` 子项区「添加图片」+ 新对话框 `WidgetImageDialog`（选图 → 自动建 Image 资源 → 加子项引用） |
+| 7 | 「更多组件」改名「高级」 | `QuickAddSheet` |
+| 8 | 所有文字可选自己添加的 TTF | `core/customFonts.ts` + `TextStylePanel`「我的字体」+ 预览渲染；**如实说明**：`resource.bin` 只有设备内置 fontId，第三方字体只影响编辑器预览 |
+| 9 | 左上角返回二次确认 | `App.requestCloseProject`：任何情况下都先确认（不再只在「未保存」时弹） |
+| 10 | 加背景后辅助线被遮挡 | `CanvasStage` + CSS：网格改为独立覆盖层（z-index 5），图片之上、选中框之下 |
+| 11 | ≤3 秒视频按帧切图集做动态壁纸 | `core/videoAtlas.ts` + `VideoAtlasDialog`：24/15/12/8 fps 可选、按画布比例居中裁切（看不见的画面不编码）、按体积预算降分辨率；生成 ImageArray + Sprite 放画布中心 |
+| 12 | 文件预览「实际尺寸」多一层 | `AssetInspector` + CSS：实际尺寸改单层纯色底、隐藏悬浮尺寸标签 |
+| 13 | 首次强制免责声明（5 秒后可确认）+ 根目录声明 | `DisclaimerGate`（localStorage 记版本）+ 仓库根目录 `DISCLAIMER.md` |
+| 14 | 修「高级/更多组件页」的视频问题 | `AddResourceDialog` 新增「动效 · 视频动图（帧动画）」入口（与 #11 同一套抽帧流程） |
+| 15 | 缩放点一次 ±5%、点确定才缩放 | `ResourceScaler`：±/滑杆/预设只改数字，点「确定缩放」才重采样素材 |
+
+**版本**（按用户要求）：**versionName 保持 `2.1.1`、versionCode 升到 `212`**（同签名可直接覆盖升级旧 2.1.1/211 包）；
+`package.json` / `package-lock.json` / `android-host/build.gradle.kts` / `app/core/about-manifest.json` /
+`app/core/about.ts` 五处同步；源码 tag `v2.1.1`（**本轮按用户要求仍不推 GitHub**）。
+
+**验证（代码级 / 构建级；真机仍未验证）**：
+- `tsc -b --pretty false` **0 error**
+- `vitest run --maxWorkers=1`：**57 文件 / 359 条全绿**（新增 `resourceReachability` 5 条、
+  `customFonts` 8 条、`videoAtlas` 10 条、`projectRepair` 格式/预览归一化 3 条、
+  `verify` 超画布拦截 1 条；`about` / `BuildBinDialog` / `vfcRoundtrip` 断言同步）
+- `vite build` 成功（产物 `dist/`；>500 kB chunk 提示沿用既有配置）
+- `python3 app-web/scripts/check-compliance.py` 通过（16 组件 / 12 传递依赖 / 3 份许可证 / **2.1.1 · 212**）
+- **关键回归**：示例工程产物（176,884 B）用 `vfc verify` = **`images=7 ok=7 bad=0`** ——
+  用户导出的带图像包此前**一份都过不了**（11 份逐份 `images bad`），这一轮才第一次全绿。
+- `vfc rebuild` 与原件不一致（`vfc` 重打包会用它自己的量化器重编调色板）——这是**读侧 oracle 的
+  重编码差异**，不影响设备侧结构校验；写侧验收仍以 `vfc verify` + `verifyWatchfaceBin` 为准。
+- **未验证（如实记录）**：本会话仍未安装到真机 / 未用真表复测。`resource (14)/(15)` 的修复结论来自
+  「对用户导出的 bin 逐块解码定位根因 + 产物自检硬拦截 + 单元测试」，不是「已装到手表确认不再重启」。
+
+**正式构建（2.1.1 修订 / versionCode 212）**：
+- 构建记录：[`apk构建/2.1.1-212/build-20261207-1710.log`](../apk构建/2.1.1-212/build-20261207-1710.log)（本地产物，不入库）
+- 产物：`apk构建/2.1.1-212/horosmith-2.1.1-release.apk`，**1,962,921 字节 / SHA-256
+  `4b8b86a3…219690`**；同一份已复制到 `/storage/emulated/0/DSHA/vela表盘编辑器正式版签名密钥/`
+- 签名：`apksigner verify --min-sdk-version 21 --max-sdk-version 35` → **v1 / v2 / v3 三种方案齐全**
+  （证书 SHA-256 与 2.1.0 / 2.1.1(211) 一致：`7D:51:4A:C7…C2:97:23`）
+- 版本（按用户要求）：**versionName `2.1.1` + versionCode `212`**（可覆盖升级旧 211 包）；
+  APK 内 `assets/app/third-party.json` 的 version / versionCode 已核对
+- **按用户要求本轮不推 GitHub**；`local.properties` 与 keystore 只在 `/tmp` 构建沙箱，未进仓库 / 未进 APK
+- **未安装到真机复测**：本会话 `adb-shell` 返回 `DEVICE_CHANNEL_UNAVAILABLE`，无 root/Shizuku/ADB 通道，
+  所以只有代码级 + 构建级 + 签名级验证
+
+### ✅ 2.1.1 修复（2026-12-08，versionCode 213；导入 JPG 后「读不出图片尺寸」）
+
+来源：用户真机反馈 —— 从 `Download/` 导入手机截图（`…_7124742211588461051.jpg`，600×944 渐进式 JPEG）
+之后，属性面板提示尺寸读不出来（「当前尺寸未知」），点缩放报「像素尺寸未知，无法缩放」。
+本轮**只改素材导入/转码与导出前修复**，格式引擎、打包器、校验器与 `vendor/` 一行未改。
+
+**根因（两层，缺一不可）**
+
+1. `core/projectIO.ts` 的 `imageMetadata` 只对 `.png` 调 `createImageBitmap` 量尺寸（上游桌面编辑器的口径），
+   JPG / WebP / GIF / BMP 一律返回空尺寸 → 组件按 0×0 落点、缩放规划失败 → 用户看到的那两句提示；
+2. 即使量出尺寸，表盘格式**只认 PNG**：校验器报 `invalid-image-extension`「图片资源必须使用 PNG」，
+   编译器 `decodePng` 只接受 PNG 签名；而导出前的「缺少图片」修复 `isUsableImagePath` 也要求 `.png`，
+   于是 JPG 会被**悄悄换成 64×64 占位图** —— 用户选的图根本没进 bin。
+
+**修法**
+
+| 位置 | 改动 |
+| --- | --- |
+| `core/imageImport.ts`（新增） | 统一的位图处理：`decodeRasterSize`（只量尺寸）、`rasterToPng`（`createImageBitmap` + canvas 重编码，超过 **4096px** 等比缩小）、`convertRasterAssetToPng`、`pngPathFor` / `uniquePngPath` / `isPngBlob`（按文件头判断，不只看后缀） |
+| `core/projectIO.ts` | `imageMetadata` 对所有位图量尺寸；量不出来也标记 `imageMetadataLoaded`，不再每次扫描重试坏图 |
+| `core/assetImport.ts` | 新增 `prepareImportedAsset`：量尺寸 + **非 PNG 转 PNG**（字体/脚本等非图片原样）；`importFilesToProject` 先转码再定重名路径，结果带 `convertedPaths` / `downscaled` / `dimensionMissing` |
+| `components/Sidebar.tsx` | 桌面导入路径同样走 `prepareImportedAsset` |
+| `components/mobile/MobileAssetLibrary.tsx` | 提示改成「支持 PNG / JPG / WebP / GIF / BMP，非 PNG 自动转 PNG」；导入结果如实列出转码张数、超大图缩小、读不出尺寸的文件名（**不再静默 0×0**） |
+| `core/projectRepair.ts` | 新增 `normalizeRasterAssetsToPng`：**旧工程**里被引用的 JPG/WebP 在导出前转 PNG 并改写 `src`，返回 `removedAssetPaths`；`fillMissingAssetReferences` 不再把「文件存在但非 PNG」判成缺图（转码失败时保留原引用，让校验器如实报错） |
+| `components/dialogs/BuildBinDialog.tsx` | 转码后的 PNG 落盘 + 删掉作废的旧 `.jpg`（重开工程不会出现两份素材） |
+
+**验证（本机实跑；构建/测试在 `/tmp/vfbuild` 的 ASCII 沙箱里，因为 `/sdcard` 上 npm 的 `.bin` 软链与 TS7 原生 `tsc` 的 exec 都会 EACCES）**
+
+- `npm ci` → 118 包（与 `package-lock.json` 一致）
+- `npx tsc -b --pretty false` → **0 error**
+- 新增/改动单测：`imageImport.test.ts` **13 条**、`assetImport.test.ts` **11 条**、`projectRepair.test.ts` 补 **4 条**、`about.test.ts` 断言 versionCode 212 → 213
+- `vitest run --maxWorkers=1` → **59 文件 / 387 条全绿**（此前 57 文件 / 359 条，新增 2 个测试文件 + 28 条）
+  注：中途几次全量跑里 `components/mobile/mobileUi.test.ts` 有 2–4 条偶发失败；用一个**不 import 本次任何改动模块**的最小复现确认过 ——
+  `QuickAddSheet` 在 `beforeEach(resetProject)` 之后立刻点 `.mv-type-card` 时视图不切换（隔 500ms 再点就正常），
+  属于 HANDOFF §6 那类 React 19 并发提交时序问题，**不是本次改动引入的**
+- `npm run build`（vite）成功；`./gradlew :android-host:assembleRelease :android-host:assembleDebug` → **BUILD SUCCESSFUL**
+- `apksigner verify --min-sdk-version 21 --max-sdk-version 35` → **v1 / v2 / v3 三种方案齐全**（证书 SHA-256 与 2.1.0/211/212 一致 `7D:51:4A:C7…C2:97:23`）
+- `aapt2 dump badging` → `com.horosmith.app` / versionCode **213** / versionName `2.1.1`；`dump permissions` → 只有两条存储权限，**无 INTERNET**
+- APK 内 `assets/app/third-party.json` = `2.1.1` / `213` / `v2.1.1`；打包后的 JS 里能查到本次新增文案（「非 PNG 会自动转成 PNG」「已转成 PNG」）
+
+**产物（2.1.1 修复 / versionCode 213）**
+- `apk构建/2.1.1-213/horosmith-2.1.1-213-release.apk`，**1,964,428 字节 / SHA-256 `b82d9fea…d1d0b`**；
+  debug `aae5f615…76edc`（2,717,463 字节）；构建记录 `apk构建/2.1.1-213/build-20261208-1605.log`；`sha256.txt` 同目录
+- 同一份 release 已复制到 `/storage/emulated/0/DSHA/vela表盘编辑器正式版签名密钥/`
+
+**未验证（如实记录）**
+- **没有安装到真机**：本会话设备 shell 可用（`adb-shell` 身份 `uid=2000(shell)`，已装旧包 2.1.1/212），
+  但 `pm install` 被 DSHA 设备策略拦截（`[POLICY_BLOCKED] pm 只允许查询`）；`/app/ui/*` 与 MCP 截屏返回
+  `SCREEN_TARGET_UNAVAILABLE`，无法用无障碍驱动界面复测。
+  所以「导入那张 600×944 JPG 后能读到尺寸、导出不再被拦」目前是**代码级 + 单测 + 构建产物级**结论，
+  真机手感需用户装上 213 包后点一次确认。
+- 已知边界：位图在导入时**整张解码**（`createImageBitmap`），单张超过 4096px 才会等比缩小；
+  极端超大照片（数千万像素）在手机上仍有解码内存风险，未加流式降采样（下一轮候选）。
+
+**版本**：versionName 仍 `2.1.1`，versionCode **212 → 213**（`android-host/build.gradle.kts` 与
+`app/core/about-manifest.json` 两处同步；`package.json` / 源码 tag `v2.1.1` 不变）。
+**本轮按用户要求已推送 GitHub（`main` + tag `v2.1.1`）**；APK 未发 Release，只作本地产物与签名材料留档。
+`python3 app-web/scripts/check-compliance.py` → 通过（16 组件 / 12 传递依赖 / 3 份许可证 / **2.1.1 · 213**）。
 
 ### ▶ 下一步（V0.3）
 - 素材缩放补全：最近邻/双线性开关、裁剪、量化、严格 100% 幂等

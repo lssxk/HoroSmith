@@ -311,6 +311,40 @@ describe("导出前自动修复（dev.14：数据源写法）", () => {
     return project;
   }
 
+  it("新增（2.1.1 修订）：图片格式归一化成 indexed8，并说明原因", async () => {
+    const project = createBlankProject("O62");
+    project.resources = [imageResource("big", "art/big.png")];
+    project.assets = { "art/big.png": asset("art/big.png", 464, 464) };
+    project.themes[0]!.layouts = [{ id: "l1", attrs: { ref: "@big", x: "0", y: "0" } }];
+    const repaired = await repairProject(project);
+    expect(repaired.project.resources[0]!.attrs.format).toBe("indexed8");
+    expect(repaired.fixes.join("\n")).toContain("indexed8");
+  });
+
+  it("新增（2.1.1 修订）：样式预览引用了背景大图会被清掉（避免 807 KB 的预览块）", async () => {
+    const project = createBlankProject("O62");
+    project.resources = [imageResource("bg", "art/bg.png")];
+    project.assets = { "art/bg.png": asset("art/bg.png", 1536, 1152) };
+    project.themes[0]!.attrs.preview = "@bg";
+    const repaired = await repairProject(project);
+    expect(repaired.project.themes[0]!.attrs.preview).toBeUndefined();
+    expect(repaired.fixes.join("\n")).toContain("预览图引用");
+  });
+
+  it("新增（2.1.1 修订）：合格的 326×326 预览图引用不会被清", async () => {
+    const project = createBlankProject("O62");
+    project.resources = [{
+      id: "preview-res",
+      type: "Image",
+      attrs: { name: "_preview_样式1_normal", src: "_preview/样式1_normal.png", compressMethod: "RLEReversed", format: "indexed8" },
+      children: [],
+    }];
+    project.assets = { "_preview/样式1_normal.png": asset("_preview/样式1_normal.png", 326, 326) };
+    project.themes[0]!.attrs.preview = "@_preview_样式1_normal";
+    const repaired = await repairProject(project);
+    expect(repaired.project.themes[0]!.attrs.preview).toBe("@_preview_样式1_normal");
+  });
+
   it("0x 前缀的十六进制改成指标名称后导出不再被拦", async () => {
     // 真机报错：Resources/DataItemImageNumber[@name='ImageNumber1'] source 必须为指标名称或不带 0x 的十六进制代码
     const project = numberProject("0x0811");
@@ -338,5 +372,119 @@ describe("导出前自动修复（dev.14：数据源写法）", () => {
     const repaired = await repairProject(project);
     expect(repaired.project.resources.find((entry) => entry.attrs.name === "ImageNumber1")?.attrs.source).toBe("bad-name!");
     expect(errorCodes(repaired.project)).toContain("invalid-data-source");
+  });
+});
+
+/**
+ * 新增测试（HoroSmith 2026-12-08，2.1.1 修复）：旧工程里的 JPG 素材在导出前转成 PNG。
+ *
+ * 真机现场：导入 JPG 后尺寸读不出来；就算补上尺寸，导出仍会被
+ * 「图片资源必须使用 PNG」拦住，而旧逻辑会把它当成「缺少图片」换成占位图。
+ */
+describe("非 PNG 素材转码", () => {
+  const PNG_BYTES = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01);
+  const JPEG_BYTES = Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46);
+
+  function jpegAsset(path: string, width = 40, height = 30): ProjectAsset {
+    return {
+      path,
+      blob: new Blob([JPEG_BYTES as unknown as BlobPart], { type: "image/jpeg" }),
+      url: `blob:${path}`,
+      width,
+      height,
+      imageMetadataLoaded: true,
+    };
+  }
+
+  function projectWithJpeg(): WatchfaceProject {
+    const project = createBlankProject("O62");
+    const image = imageResource("Photo", "art/photo.jpg");
+    project.resources = [image];
+    project.assets = { "art/photo.jpg": jpegAsset("art/photo.jpg") };
+    project.themes[0].layouts = [{ id: "layout-photo", attrs: { ref: "@Photo", x: "0", y: "0" } }];
+    return project;
+  }
+
+  /** jsdom 没有 canvas：临时装上「能解码、能导出 PNG」的假实现。 */
+  function stubRasterPipeline(width = 40, height = 30): () => void {
+    const originalBitmap = (globalThis as { createImageBitmap?: unknown }).createImageBitmap;
+    (globalThis as { createImageBitmap?: unknown }).createImageBitmap = async () => ({
+      width,
+      height,
+      close: () => undefined,
+    });
+    const context = {
+      clearRect: () => undefined,
+      drawImage: () => undefined,
+      imageSmoothingEnabled: false,
+      imageSmoothingQuality: "low",
+    } as unknown as CanvasRenderingContext2D;
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    const toBlob = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.getContext = (() => context) as unknown as typeof getContext;
+    HTMLCanvasElement.prototype.toBlob = ((callback: (blob: Blob | null) => void) => {
+      callback(new Blob([PNG_BYTES as unknown as BlobPart], { type: "image/png" }));
+    }) as typeof toBlob;
+    return () => {
+      (globalThis as { createImageBitmap?: unknown }).createImageBitmap = originalBitmap;
+      HTMLCanvasElement.prototype.getContext = getContext;
+      HTMLCanvasElement.prototype.toBlob = toBlob;
+    };
+  }
+
+  it("JPG 素材转成 PNG，并改写资源里的 src（旧路径交给调用方删除）", async () => {
+    const restore = stubRasterPipeline();
+    try {
+      const project = projectWithJpeg();
+      const repaired = await repairProject(project);
+      expect(repaired.project.assets["art/photo.jpg"]).toBeUndefined();
+      expect(repaired.project.assets["art/photo.png"]?.width).toBe(40);
+      const image = repaired.project.resources.find((entry) => entry.type === "Image");
+      expect(image?.attrs.src).toBe("art/photo.png");
+      expect(repaired.removedAssetPaths).toEqual(["art/photo.jpg"]);
+      expect(repaired.changedAssets?.map((entry) => entry.path)).toEqual(["art/photo.png"]);
+      expect(repaired.fixes.join("\n")).toContain("不是 PNG");
+      expect(errorCodes(repaired.project)).not.toContain("invalid-image-extension");
+    } finally {
+      restore();
+    }
+  });
+
+  it("重名 PNG 已存在时避让成 _2，不覆盖工程里别的素材", async () => {
+    const restore = stubRasterPipeline();
+    try {
+      const project = projectWithJpeg();
+      project.assets["art/photo.png"] = asset("art/photo.png", 12, 12);
+      const repaired = await repairProject(project);
+      expect(repaired.project.assets["art/photo.png"]?.width).toBe(12);
+      expect(repaired.project.assets["art/photo_2.png"]?.width).toBe(40);
+      const image = repaired.project.resources.find((entry) => entry.type === "Image");
+      expect(image?.attrs.src).toBe("art/photo_2.png");
+    } finally {
+      restore();
+    }
+  });
+
+  it("转码不可用时保留原引用，不换成占位图（校验器会如实报「必须使用 PNG」）", async () => {
+    // jsdom 没有 createImageBitmap：等同于环境不支持
+    const project = projectWithJpeg();
+    const repaired = await repairProject(project);
+    const image = repaired.project.resources.find((entry) => entry.type === "Image");
+    expect(image?.attrs.src).toBe("art/photo.jpg");
+    expect(repaired.project.assets[PLACEHOLDER_IMAGE_PATH]).toBeUndefined();
+    expect(errorCodes(repaired.project)).toContain("invalid-image-extension");
+  });
+
+  it("已经是 PNG 的工程不会被动（幂等）", async () => {
+    const restore = stubRasterPipeline();
+    try {
+      const repaired = await repairProject(projectWithJpeg());
+      const again = await repairProject(repaired.project);
+      expect(again.fixes).toEqual([]);
+      expect(again.removedAssetPaths).toEqual([]);
+      expect(again.project.assets["art/photo.png"]?.width).toBe(40);
+    } finally {
+      restore();
+    }
   });
 });

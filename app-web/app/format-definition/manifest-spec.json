@@ -233,7 +233,7 @@
         "name": "Image1",
         "src": "",
         "compressMethod": "RLEReversed",
-        "format": "RGBA32",
+        "format": "indexed8",
         "recolorEnable": "false"
       },
       "fields": [
@@ -282,7 +282,7 @@
       "defaults": {
         "name": "ImageArray1",
         "compressMethod": "RLEReversed",
-        "format": "RGBA32",
+        "format": "indexed8",
         "recolorEnable": "false"
       },
       "fields": [

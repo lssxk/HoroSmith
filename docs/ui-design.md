@@ -478,11 +478,11 @@
 
 ### 6.2 关于页内容表（离线可读；实现读 `app-web/app/core/about-manifest.json`（构建时输出 `third-party.json`）+ `app-web/public/licenses/`）
 
-| 分组 | 规格要求 | 实现状态（2.1.0） |
+| 分组 | 规格要求 | 实现状态（2.1.1） |
 | --- | --- | --- |
-| **应用信息** | 显示名、包名、版本号、版本名、最低 API 26 | ✅ dev.14 补齐：显示名 + `v2.1.0` + **包名 `com.horosmith.app`** + **versionCode 210** + **minSdk 26**（来自 `app/core/about-manifest.json` 的 `app` 段） |
+| **应用信息** | 显示名、包名、版本号、版本名、最低 API 26 | ✅ dev.14 补齐：显示名 + `v2.1.1` + **包名 `com.horosmith.app`** + **versionCode 213** + **minSdk 26**（来自 `app/core/about-manifest.json` 的 `app` 段） |
 | **许可证** | `GPL-3.0-or-later`；`[查看全文]` → 滚动子页；`[复制许可证文本]` | ✅ 许可证**全文可滚动子页**（读 `licenses/*.txt`，dev.14 起为 3 份：GPL-3.0 / OFL-1.1 / Apache-2.0），可复制；子页顶部有无担保声明 |
-| **源代码** | 仓库 URL（可复制）、当前版本 tag、`[在浏览器中打开]` | ✅ 真实仓库 <https://github.com/lssxk/HoroSmith> + tag `v2.1.0`（含 `tree/v2.1.0` 链接）；URL 可复制、可调外部浏览器（`ui.openExternal`，桥失败退 `window.open`；**App 自身不申请 INTERNET**） |
+| **源代码** | 仓库 URL（可复制）、当前版本 tag、`[在浏览器中打开]` | ✅ 真实仓库 <https://github.com/lssxk/HoroSmith> + tag `v2.1.1`（含 `tree/v2.1.1` 链接；2.1.1 尚未推 GitHub，推送后即有效）；URL 可复制、可调外部浏览器（`ui.openExternal`，桥失败退 `window.open`；**App 自身不申请 INTERNET**） |
 | **第三方组件** | 逐项卡片：名称 / 版本 / 许可证 / 链接 / **版权行** / 是否随 APK 分发 / 是否修改 | ✅ 读 `third-party.json`（源 `app/core/about-manifest.json`；读不到退同一份 JSON 常量），含 `distributed` / `modified`，dev.14 起**渲染 `copyright`** |
 | **内置资源** | 字体：字体名 + 版权行 + 全文入口；图标：`lucide-react`（ISC） | ✅ **字体只有 Noto Sans**（OFL-1.1，Copyright 2022 The Noto Project Authors，附 OFL 全文；未启用 RFN）；**dev.14 起移除 MiSans**（字体协议禁止再分发字体本体，与 GPL-3.0 §7 冲突，见 compliance §5.1）；表盘字体项是格式侧 `fontId`，由手表渲染，App 不分发 |
 | **致谢** | 格式逆向来源、样本提供者、社区；逐人可匿名 | ✅ 致谢分组已实现（清单字段名是 `acknowledgements`，**不是 `credits`**） |
@@ -492,7 +492,7 @@
 
 ### 6.3 第三方组件清单
 
-**A. 已实现（2.1.0）—— 以此为准，随 `package-lock.json` 同步**
+**A. 已实现（2.1.1）—— 以此为准，随 `package-lock.json` 同步**
 
 | 组件 | 版本 | 许可证 | 随 APK | 备注 |
 | --- | --- | --- | --- | --- |
@@ -543,12 +543,12 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-12-06",
-  "app": { "name": "HoroSmith", "version": "2.1.0", "license": "GPL-3.0-or-later",
+  "app": { "name": "HoroSmith", "version": "2.1.1", "license": "GPL-3.0-or-later",
            "copyright": "Copyright (C) 2026 lssxk",
            "repository": "https://github.com/lssxk/HoroSmith",
-           "sourceTag": "v2.1.0",
-           "sourceUrl": "https://github.com/lssxk/HoroSmith/tree/v2.1.0",
-           "applicationId": "com.horosmith.app", "versionCode": 210, "minSdk": 26 },
+           "sourceTag": "v2.1.1",
+           "sourceUrl": "https://github.com/lssxk/HoroSmith/tree/v2.1.1",
+           "applicationId": "com.horosmith.app", "versionCode": 211, "minSdk": 26 },
   "licenseFiles": [
     { "id": "gpl-3.0", "title": "GNU GPL-3.0 全文", "file": "licenses/GPL-3.0.txt", "license": "GPL-3.0-or-later" },
     { "id": "noto-ofl", "title": "SIL Open Font License 1.1（Noto Sans）", "file": "licenses/Noto-Sans-OFL-1.1.txt", "license": "OFL-1.1" },
@@ -566,7 +566,7 @@
 
 关于页**只读这个清单 + `public/licenses/*.txt`**，不联网、不硬编码长文本（便于随依赖更新）；读取失败退回同一份 JSON 的常量，不显示空白页。
 
-### 6.5 关于页验收点（✅ = 2.1.0 已满足；真机项标注待复测）
+### 6.5 关于页验收点（✅ = 2.1.1 已满足；真机项标注待复测）
 
 - [x] 断网（飞行模式）下打开关于页，所有内容正常显示（数据全部随包，无网络请求）
 - [x] 「许可证」能看到 GPL-3.0 全文并能滚动到底（dev.14 起另有 OFL-1.1 / Apache-2.0 两份全文子页，共 3 份）

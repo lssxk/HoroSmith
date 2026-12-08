@@ -37,7 +37,7 @@
 - **决策**：`android-host/` 是 Kotlin 小壳：`WebView` + `WebViewAssetLoader` 装本地资产 + SAF 文件桥 +（未来）安装桥。**壳里没有产品逻辑**。
 - **为什么**：Tauri 2 移动端要 Rust 工具链，且文件系统走 Rust 命令，Android 上本来就要重写成 SAF，多一层框架只增加失败面；Capacitor 引入框架后 SAF 仍需自写插件。而「装表」最终必然是原生 BLE/USB，自写桥更顺。
 - **代价**：JS ↔ 原生桥协议要自己定（规格见 [`android-host.md`](android-host.md)）。
-- **反悔条件**：壳代码超过约 600 行，说明壳在长产品逻辑，该搬回 TS。**现状（2.1.0）**：壳已 1197 行（`MainActivity.kt` 431 / `Bridge.kt` 425 / `SafFs.kt` 331 / `InstallBridge.kt` 10），超阈值的主因是 SAF/DocumentsContract 写入兼容链与双通道桥的健壮性代码（分片、重试、写模式回退、每条 ROM 差异兜底），**不含表盘业务**；阈值按「是否出现产品逻辑」复核，而非只按行数。
+- **反悔条件**：壳代码超过约 600 行，说明壳在长产品逻辑，该搬回 TS。**现状（2.1.1）**：壳已 1197 行（`MainActivity.kt` 431 / `Bridge.kt` 425 / `SafFs.kt` 331 / `InstallBridge.kt` 10），超阈值的主因是 SAF/DocumentsContract 写入兼容链与双通道桥的健壮性代码（分片、重试、写模式回退、每条 ROM 差异兜底），**不含表盘业务**；阈值按「是否出现产品逻辑」复核，而非只按行数。
 
 ### ADR-05 单一模型 + 原包底稿
 - **决策**：内存里**只有一个工程模型**：上游 `WatchfaceProject`（`manifest.xml` 语义）。打开已有包时产出「模型 + 原 bin 底稿 + 逐记录来源索引」三件套，不引入第二套模型。
@@ -163,7 +163,7 @@ WatchfaceProject ──► serializeManifest（manifest.xml）+ resources/ 素�
 | 打开 1.7 MB 包（sample3） | ≤ 1.5 s 到首帧可编辑 | 解码与缩略图分帧，重活进 Web Worker |
 | 画布滚动 / 拖拽 | 稳定 60 fps | 图像用 `ImageBitmap` / 离屏 canvas 缓存，禁止每帧重解码 |
 | 导出 464×464 多面 | ≤ 3 s | patch 模式只重编被改记录 |
-| APK 体积 | 不设上限但记录 | 旧 Compose 版基线 10.5 MB；WebView 版 **2.1.0 实测 1.93 MB**（1,933,838 B，release，正式签名；dev.25 为 1.92 MB）——早期 10.6 MB 里有 8.7 MB 是随包的 MiSans 字体，已按合规要求移除，只留 Noto Sans |
+| APK 体积 | 不设上限但记录 | 旧 Compose 版基线 10.5 MB；WebView 版 **2.1.1 实测 1.94 MB**（1,940,486 B，release，正式签名；2.1.0 为 1.93 MB，dev.25 为 1.92 MB）——早期 10.6 MB 里有 8.7 MB 是随包的 MiSans 字体，已按合规要求移除，只留 Noto Sans |
 | 冷启动到工程列表 | ≤ 2 s | 资产本地加载，不读网络 |
 
 ---

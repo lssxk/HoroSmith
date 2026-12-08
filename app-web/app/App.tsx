@@ -61,11 +61,14 @@ import {
   readVirtualTree,
   restoreVirtualRoot,
 } from "./core/fs/virtualFs";
-import { initHostBridge, isHostBridgeReady, pickDirectoryFromDevice, saveTreeToDevice, toast } from "./core/fs/hostBridge";
+import { callHost, initHostBridge, isHostBridgeReady, pickDirectoryFromDevice, saveTreeToDevice, toast } from "./core/fs/hostBridge";
+import { DISCLAIMER_READ_SECONDS, DISCLAIMER_VERSION, DisclaimerGate, REPOSITORY_URL } from "./components/dialogs/DisclaimerGate";
 import { setActiveProjectDirectory } from "./core/fs/assetSync";
 import { StartScreen } from "./components/mobile/StartScreen";
 import { DevicePickerSheet, rememberDevice } from "./components/mobile/DevicePickerSheet";
 import { parseDescription } from "./core/description";
+import { exportFileNameOf } from "./core/exportName";
+import { isCustomFontAsset, preloadCustomFonts } from "./core/customFonts";
 import { sortDiagnostics, validateProject } from "./core/validation";
 import { parseManifest, serializeManifest } from "./core/xml";
 import { useEditorStore } from "./store/editorStore";
@@ -79,6 +82,7 @@ import { MobileMoreSheet, type MoreMenuItem } from "./components/mobile/MobileMo
 import { QuickAddSheet } from "./components/mobile/QuickAddSheet";
 import { addComponentWithDefaults, addResourceWithAsset, componentNeedsDefaultAssets, resourceNeedsAsset } from "./core/componentSetup";
 import { AddResourceDialog } from "./components/AddResourceDialog";
+import { VideoAtlasDialog } from "./components/dialogs/VideoAtlasDialog";
 import { BuildBinDialog } from "./components/dialogs/BuildBinDialog";
 import { CodeEditorDialog } from "./components/dialogs/CodeEditorDialog";
 import { AboutDialog } from "./components/dialogs/AboutDialog";
@@ -132,6 +136,12 @@ export function App() {
   const [lastProjectName, setLastProjectName] = useState<string | null>(() => {
     try { return localStorage.getItem("horosmith:last-project"); } catch { return null; }
   });
+  // 新增（HoroSmith 2026-12-07，2.1.1 修订，用户要求）：首次打开强制阅读免责声明，倒计时结束才能确认。
+  const [disclaimerAccepted, setDisclaimerAccepted] = useState<boolean>(() => {
+    try { return localStorage.getItem("horosmith:disclaimer") === DISCLAIMER_VERSION; } catch { return false; }
+  });
+  const [disclaimerElapsed, setDisclaimerElapsed] = useState(0);
+
   const [restoringDirectory, setRestoringDirectory] = useState(true);
   const [bootBusy, setBootBusy] = useState<string | null>(null);
   const [loadProgress, setLoadProgress] = useState<ProjectLoadProgress | null>(null);
@@ -145,6 +155,8 @@ export function App() {
   // 新增（HoroSmith 2026-12-10）：新手帮助，以及「添加组件」打开时停在选图还是类型列表。
   const [helpOpen, setHelpOpen] = useState(false);
   const [quickAddInitial, setQuickAddInitial] = useState<"types" | "image">("types");
+  // 新增（2.1.1 修订）：视频 → 帧动画（动态壁纸）对话框。
+  const [videoAtlasOpen, setVideoAtlasOpen] = useState(false);
   const [donationOpen, setDonationOpen] = useState(false);
   const [addResourceOpen, setAddResourceOpen] = useState(false);
   const [devicePickerOpen, setDevicePickerOpen] = useState(false);
@@ -193,15 +205,16 @@ export function App() {
     setQuickAddOpen(true);
   };
 
-  const addImageToCanvas = (path: string) => {
-    try {
-      addResourceToCanvas("Image", { src: path });
-      setMobileTab("canvas");
-      setPropsOpen(true);
-      toast("已添加到画布中心，可拖动或缩放");
-    } catch (error) {
-      toast(error instanceof Error ? error.message : "添加失败");
-    }
+  /**
+   * 修改（HoroSmith 2026-12-07，2.1.1）：手机素材页单击素材 = 打开它的属性页。
+   *
+   * 旧行为是单击直接 `addResourceToCanvas("Image")`，用户点一下就多出一份图、还得再删；
+   * 放到画布改由素材属性页的「放到画布中心」按钮触发（见 AssetInspector）。
+   */
+  const openAssetInspector = (path: string) => {
+    setSelection({ kind: "asset", path });
+    setPropsOpen(true);
+    if (isMobile) setMobileTab("assets");
   };
 
   // 手机「更多」菜单：桌面顶栏/工具栏的低频入口都在这里，功能不丢。
@@ -646,8 +659,57 @@ export function App() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [clean, projectDirectory]);
 
-  const closeProject = async () => {
-    if (!clean) {
+  // 免责声明倒计时：每秒 +1，到 5 秒才允许点确认。
+  useEffect(() => {
+    if (disclaimerAccepted) return;
+    setDisclaimerElapsed(0);
+    const timer = window.setInterval(() => {
+      setDisclaimerElapsed((value) => Math.min(DISCLAIMER_READ_SECONDS, value + 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [disclaimerAccepted]);
+
+  const acceptDisclaimer = () => {
+    try { localStorage.setItem("horosmith:disclaimer", DISCLAIMER_VERSION); } catch { /* 忽略：下次再弹也没关系 */ }
+    setDisclaimerAccepted(true);
+  };
+
+  const openRepositoryLink = async () => {
+    if (isHostBridgeReady()) {
+      try {
+        await callHost("ui.openExternal", { url: REPOSITORY_URL }, 8000);
+        return;
+      } catch {
+        // 桥失败退回 window.open / 提示
+      }
+    }
+    const opened = typeof window.open === "function" ? window.open(REPOSITORY_URL, "_blank", "noopener,noreferrer") : null;
+    if (!opened) toast(`仓库地址：${REPOSITORY_URL}`);
+  };
+
+  /**
+   * 修改（HoroSmith 2026-12-07，2.1.1 修订，真机反馈）：返回首页必须二次确认。
+   *
+   * 以前只有「有未保存修改」时才弹确认，已保存（或自动保存刚落地）时点左上角返回就直接
+   * 关掉工程回首页 —— 手机上这个返回键和手势返回离得很近，误触一下就把正在编辑的盘关了。
+   * 现在**任何情况下**都先确认；`skipConfirm` 只给已经在别处确认过的入口用。
+   */
+  const requestCloseProject = async () => {
+    const ok = await dialogManager.confirm({
+      title: "返回首页？",
+      message: clean
+        ? "会关闭当前表盘并回到首页。工程已经自动保存，之后可以从首页再打开。"
+        : "当前表盘还有未保存的修改，关闭后这些修改会丢失（自动保存可能还没写完）。确定返回首页吗？",
+      confirmText: "返回首页",
+      cancelText: "继续编辑",
+      danger: !clean,
+    });
+    if (!ok) return;
+    await closeProject(true);
+  };
+
+  const closeProject = async (skipConfirm = false) => {
+    if (!skipConfirm && !clean) {
       const ok = await dialogManager.confirm({
         title: "未保存提示",
         message: "当前项目有未保存的修改，关闭后这些更改将会丢失。确定要关闭项目吗？",
@@ -811,6 +873,28 @@ export function App() {
    * 宿主（MainActivity.handleBackPressed）先问这里，返回 true 表示这次返回已被消费；
    * 返回 false 时宿主弹「退出编辑」二次确认 —— 不再一按返回就直接退出应用。
    */
+  /**
+   * 新增（HoroSmith 2026-12-07，2.1.1 修订）：把工程里的自定义字体注册进文档，预览才能用它渲染。
+   * 依赖用签名串做去重：工程资产对象每次编辑都会换新引用，直接依赖会反复重载字体。
+   */
+  const customFontSignature = useMemo(() => {
+    const mapping = project.description?.editorFonts ?? "";
+    const fontAssets = Object.keys(project.assets).filter((path) => isCustomFontAsset({ path })).sort();
+    return `${mapping}\u0000${fontAssets.join(",")}`;
+  }, [project.description?.editorFonts, project.assets]);
+  const [fontRevision, setFontRevision] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void preloadCustomFonts(project).then(() => {
+      // 字体注册是异步的：解析完工程后要再渲染一次，预览才用上用户字体。
+      if (!cancelled) setFontRevision((value) => value + 1);
+    });
+    return () => { cancelled = true; };
+    // 只在「字体选择 / 字体文件」变化时重建映射
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [customFontSignature]);
+  void fontRevision;
+
   const backHandlerRef = useRef<() => boolean>(() => false);
   useEffect(() => {
     backHandlerRef.current = () => {
@@ -866,8 +950,8 @@ export function App() {
     const ok = await dialogManager.confirm({
       title: "确认导出表盘文件",
       message:
-        "将把当前表盘编译成 resource.bin，并写入「文件管理 → 下载 → 制作表盘导出」。\n" +
-        "同名文件会被覆盖，已经导出的其它文件不受影响。",
+        `将把当前表盘编译成 ${exportFileNameOf(useEditorStore.getState().project)}，并写入「文件管理 → 下载 → 制作表盘导出」。\n` +
+        "同名文件会被覆盖，已经导出的其它文件不受影响。文件名可在「属性 → 项目属性」里改。",
       confirmText: "开始导出",
       cancelText: "取消",
     });
@@ -933,9 +1017,19 @@ export function App() {
     disabled: !hasActiveProject,
   });
 
+  // 新增（2.1.1 修订）：首次启动的强制免责声明页；未接受前一直覆盖在最上层。
+  const disclaimerGate = disclaimerAccepted ? null : (
+    <DisclaimerGate
+      elapsed={disclaimerElapsed}
+      onAccept={acceptDisclaimer}
+      onOpenRepository={() => { void openRepositoryLink(); }}
+    />
+  );
+
   if (!hasActiveProject) {
     return (
       <>
+        {disclaimerGate}
         <StartScreen
           restoring={restoringDirectory || (!workspaceReady && !bootBusy)}
           busyMessage={loadProgress?.message ?? bootBusy}
@@ -967,6 +1061,7 @@ export function App() {
 
   return (
     <div className="app-shell">
+      {disclaimerGate}
       <MobileTopBar
         projectName={project.description.name || watchfaceDisplayName(project)}
         deviceLabel={getDeviceProfile(project.device).label}
@@ -975,7 +1070,7 @@ export function App() {
         canUndo={history.length > 0}
         canRedo={future.length > 0}
         onOpenProject={() => { setSelection({ kind: "project" }); setPropsOpen(true); }}
-        onBack={() => { void closeProject(); }}
+        onBack={() => { void requestCloseProject(); }}
         onUndo={undo}
         onRedo={redo}
         onSave={() => { void saveProject(); }}
@@ -1070,7 +1165,7 @@ export function App() {
             type="button"
             className="topbar-close-btn"
             disabled={saving}
-            onClick={closeProject}
+            onClick={() => { void requestCloseProject(); }}
             title="关闭当前项目"
           >
             <FolderX size={14} />
@@ -1166,7 +1261,7 @@ export function App() {
           projectDirectory={projectDirectory}
           isMobile={isMobile}
           tabRequest={sidebarTabRequest}
-          onUseAsset={addImageToCanvas}
+          onOpenAsset={openAssetInspector}
         />
         <div className="sidebar-resizer" onPointerDown={startSidebarResize} title="拖动调整左侧栏宽度" />
         <CanvasStage projectDirectory={projectDirectory} onRequestAdd={(mode) => openQuickAdd(mode === "image" ? "image" : "types")} />
@@ -1220,6 +1315,7 @@ export function App() {
         onClose={() => setQuickAddOpen(false)}
         onCreated={() => { setMobileTab("canvas"); }}
         onOpenFullList={() => setAddResourceOpen(true)}
+        onOpenVideoAtlas={() => setVideoAtlasOpen(true)}
       />
 
       <MobileMoreSheet
@@ -1242,9 +1338,16 @@ export function App() {
       />
       <DonationDialog open={donationOpen} onClose={() => setDonationOpen(false)} />
 
+      <VideoAtlasDialog
+        open={videoAtlasOpen}
+        projectDirectory={projectDirectory}
+        onClose={() => setVideoAtlasOpen(false)}
+      />
+
       <AddResourceDialog
         open={addResourceOpen}
         onClose={() => setAddResourceOpen(false)}
+        onPickVideo={() => setVideoAtlasOpen(true)}
         onPick={(type) => {
           // 修复（dev.9）：Image / ImageArray / File 有必填素材属性，不能再建空壳
           // （否则导出必被 `缺少必填属性 src` / `ImageArray 至少需要一张图片` / `缺少必填属性 filename` 拦住）。

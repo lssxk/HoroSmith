@@ -11,6 +11,7 @@
  * 也会带来授权问题（字形版权跟着字体走）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Check, Loader2, Smartphone, Type, X } from "lucide-react";
 import { useEditorStore } from "../../store/editorStore";
 import { pickFilesFromDevice, toast } from "../../core/fs/hostBridge";
@@ -183,7 +184,11 @@ export function FontAtlasDialog({
   const plan = preview?.frames.plan;
   const sample = atlasChars(frameCount).join("");
 
-  return (
+  // 修复（2026-12-07，2.1.1）：与抠图对话框同一处层叠上下文问题 ——
+  // 生成图集的对话框原先挂在属性抽屉内部，抽屉的把手会压在对话框上面，
+  // 而且 `.font-atlas-dialog` 的固定宽度在手机上比父容器宽，右侧内容溢出屏幕。
+  // 现在统一 portal 到 body，宽度/内边距交给 styles.css 的移动端规则。
+  return createPortal(
     <div className="modal-backdrop" onClick={onClose}>
       <section
         className="modal command-dialog font-atlas-dialog"
@@ -293,6 +298,7 @@ export function FontAtlasDialog({
           <p className="font-atlas-busy"><Loader2 size={14} className="spin" />{busy}</p>
         ) : null}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

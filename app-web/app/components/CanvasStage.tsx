@@ -25,7 +25,6 @@ import {
   Palette,
   Plus,
   RotateCcw,
-  SlidersHorizontal,
   SunMedium,
   Trash2,
 } from "lucide-react";
@@ -410,14 +409,26 @@ const LayoutNode = memo(function LayoutNode({
                       height: resize?.targetHeight ?? nodeSize.height,
                     }}
                   />
-                  {resize ? (
-                    <span
-                      className="layout-size-badge"
-                      style={{ left: -nodeSize.width * anchorFactor, top: nodeSize.height + 6 }}
-                    >
-                      {resize.targetWidth} × {resize.targetHeight}
-                    </span>
-                  ) : null}
+                  {resize ? (() => {
+                    /**
+                     * 修复（HoroSmith 2026-12-07，2.1.1 修订，真机反馈「有些图片会提示像素尺寸位置」）：
+                     * 尺寸角标原来固定贴在元素左下角 —— 元素比画布大（比如 1536×1152 的背景图）时，
+                     * `left: -w*anchor` 把角标整个推到画布外，用户只在个别图片上「看不到尺寸」。
+                     * 现在把角标夹在画布内：优先放元素正下方，越界就放元素正上方，水平也不出画布。
+                     */
+                    const badgeWidth = 96;
+                    const badgeHeight = 22;
+                    const rawLeft = -nodeSize.width * anchorFactor;
+                    const lowerTop = nodeSize.height + 6;
+                    const fitsBelow = lowerTop + badgeHeight <= project.canvas.height - 4;
+                    const left = Math.max(4, Math.min(project.canvas.width - badgeWidth - 4, rawLeft));
+                    const top = Math.max(4, Math.min(project.canvas.height - badgeHeight - 4, fitsBelow ? lowerTop : -badgeHeight - 6));
+                    return (
+                      <span className="layout-size-badge" style={{ left, top }}>
+                        {resize.targetWidth} × {resize.targetHeight}
+                      </span>
+                    );
+                  })() : null}
                   {([
                     ["nw", -nodeSize.width * anchorFactor, 0, "nwse-resize"],
                     ["ne", -nodeSize.width * anchorFactor + nodeSize.width, 0, "nesw-resize"],
@@ -510,8 +521,6 @@ export function CanvasStage(_props: {
   const addTheme = useEditorStore((state) => state.addTheme);
   const duplicateTheme = useEditorStore((state) => state.duplicateTheme);
   const removeTheme = useEditorStore((state) => state.removeTheme);
-  const setSelection = useEditorStore((state) => state.setSelection);
-  const selection = useEditorStore((state) => state.selection);
   const updateLayout = useEditorStore((state) => state.updateLayout);
   const applyScaledResource = useEditorStore((state) => state.applyScaledResource);
 
@@ -559,7 +568,6 @@ export function CanvasStage(_props: {
 
   const normalThemes = useMemo(() => project.themes.filter((t) => t.attrs.type !== "AOD"), [project.themes]);
   const aodThemes = useMemo(() => project.themes.filter((t) => t.attrs.type === "AOD"), [project.themes]);
-  const isThemeInspected = Boolean(theme && selection.kind === "theme" && selection.themeId === theme.id);
 
   useEffect(() => {
     if (!themeMenuOpen && !addMenuOpen) return;
@@ -1124,17 +1132,6 @@ export function CanvasStage(_props: {
             )}
           </div>
 
-          <button
-            type="button"
-            className={`theme-property-btn${isThemeInspected ? " is-active" : ""}`}
-            onClick={() => setSelection({ kind: "theme", themeId: theme.id })}
-            title="在右侧属性面板配置当前主题（类型、名称、背景色等）"
-            aria-label="配置主题属性"
-          >
-            <SlidersHorizontal size={13} />
-            <span>属性</span>
-          </button>
-
           <div className="theme-add-menu-wrapper" ref={addMenuRef}>
             <button
               type="button"
@@ -1314,7 +1311,7 @@ export function CanvasStage(_props: {
           >
             <div className="watchface-clip" style={{ borderRadius: deviceCornerRadius * zoom }}>
               <div
-                className={`watchface-stage${gridMode !== "none" ? ` grid-${gridMode} has-grid` : ""}${theme.attrs.type === "AOD" ? " is-aod" : ""}`}
+                className={`watchface-stage${theme.attrs.type === "AOD" ? " is-aod" : ""}`}
                 style={{
                   width: project.canvas.width,
                   height: project.canvas.height,
@@ -1350,6 +1347,10 @@ export function CanvasStage(_props: {
                     onResize={handleResizeResource}
                   />
                 ))}
+                {/* 修改（2026-12-07，2.1.1 修订）：网格辅助线独立成层，画在图片之上 —— 加了背景图也看得见。 */}
+                {gridMode !== "none" ? (
+                  <div className={`stage-grid-overlay${gridMode === "center" ? " is-center" : ""}`} aria-hidden="true" />
+                ) : null}
                 {/* 智能吸附对齐参考线 */}
                 {activeGuides.vertical.map((gx, idx) => (
                   <div key={`guide-v-${idx}-${gx}`} className="smart-guide-line smart-guide-line-x" style={{ left: gx }} />

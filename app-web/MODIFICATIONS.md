@@ -101,7 +101,7 @@
 | `app/styles.css` | 追加文字样式/所需素材/抠图对话框样式 | 2026-12-05 |
 | `app/core/backgroundRemoval.test.ts`、`app/core/componentScaffold.test.ts`、`app/core/exportReadiness.test.ts`、`app/components/dev5Panels.test.ts` | **新增**（dev.5）：抠图/几何/导出就绪/面板冒烟 19 条 | 2026-12-05 |
 
-| `app/core/projectRepair.ts` | **修改**（dev.9）：新增 `fillRequiredDefaults`（补必填且带默认值的属性）与 `fillMissingAssetReferences`（Image 补 src / 空 ImageArray 补一张 / File 补 filename，补不了就删空壳并清它的 Layout）；导出占位图 `_generated/placeholder.png` | 2026-12-07 |
+| `app/core/projectRepair.ts` | **修改**（dev.9）：新增 `fillRequiredDefaults`（补必填且带默认值的属性）与 `fillMissingAssetReferences`（Image 补 src / 空 ImageArray 补一张 / File 补 filename，补不了就删空壳并清它的 Layout）；导出占位图 `_generated/placeholder.png` | 2026-12-08 |
 | `app/core/componentSetup.ts` | **修改**（dev.9）：新增 `resourceNeedsAsset` / `addResourceWithAsset`——「添加资源」里的 Image / ImageArray / File 不再建空壳 | 2026-12-07 |
 | `app/components/AddResourceDialog.tsx` | **修改**（dev.9）：没有上层流程时不创建需要必填素材的空壳资源 | 2026-12-07 |
 | `app/core/fs/assetSync.ts` | **新增**（dev.9）：素材字节写回工程目录 + 「写入中」pending 标记，防止素材页扫描用旧图覆盖缩放结果 | 2026-12-07 |
@@ -288,3 +288,100 @@
 | `.github/workflows/ci.yml` | 去掉手工 `mkdir/cp`，改由 Gradle 同步；新增「APK 内必须有 `assets/app/index.html` 与 `third-party.json`」产物自检 |
 | `.gitignore` | 设备鉴权密钥改 `**/device_auth.json` + `开发/secrets/` 双保险（原规则指向不存在的 `probe/device_auth.json`） |
 | `CONTRIBUTING.md`、`README.md`、`android-host/README.md`、`docs/*` | 版本号 / Kotlin 行数（1170→1197，431/425/331/10）/ JDK 17 / 构建步骤 / 传递依赖台账口径同步 |
+
+## 2.1.1（2026-12-07，真机反馈 12 项修复 + 日期/指针组件 + 可区分导出文件名）
+
+> 来源：用户真机使用清单。**只改产品代码与表现层**：格式引擎（`core/compiler/`）、打包器、校验器与
+> `vendor/` 一行未改；输出仍是裸 `resource.bin`，签名仍是 v1 + v2 + v3。
+> 逐条需求与验收见 `docs/HANDOFF.md` 的「2.1.1 增量」章节。
+
+| 文件 | 改动 | 日期 |
+| --- | --- | --- |
+| `app/core/layoutPlacement.ts` | **修改**：`scaledSize` 对 `NaN` / 0 / `undefined` 尺寸做有限性兜底，保证返回正整数（旧实现会把 `NaN` 一路传到 `canvas.width`，产出 0×0 坏 PNG） | 2026-12-07 |
+| `app/core/layoutPlacement.test.ts` | **修改**：补 1 条 NaN/0 尺寸用例 | 2026-12-07 |
+| `app/core/model.ts` | **修改**：`ProjectAsset` 增加 `originalBlob / originalWidth / originalHeight`（缩放保留原始素材，仅内存） | 2026-12-07 |
+| `app/core/resourceScale.ts` | **修改**：规划/重采样全部加有限性检查；每次从**原始素材**重采样（缩小→放大可还原）；新增 `originalAssetSize` / `restoreTargetOf`；没有素材尺寸时不再生成 0×0；坏图不再静默成功 | 2026-12-07 |
+| `app/core/resourceScale.test.ts` | **修改**：补 3 条（NaN 目标、素材元数据缺失、原始尺寸还原） | 2026-12-07 |
+| `app/core/exportName.ts` | **新增**：导出文件名归一化（单段文件名、非法字符替换、自动补 `.bin`、空值回落 `resource.bin`、长度上限） | 2026-12-07 |
+| `app/core/exportName.test.ts` | **新增**：5 条 | 2026-12-07 |
+| `app/core/visibleArea.ts` | **新增**：设备可视区域（画布尺寸 + 设备 cornerRadius）与壁纸裁切（圆角外透明、幂等跳过已裁素材） | 2026-12-07 |
+| `app/core/visibleArea.test.ts` | **新增**：4 条（O62 圆屏 / 非圆形屏夹紧 / 无 canvas 环境安全跳过） | 2026-12-07 |
+| `app/core/projectRepair.ts` | **修改**：导出前把「整块盖住画布且仅作壁纸」的图片按可视区域裁切，Layout 坐标改回画布对齐；返回值新增 `changedAssets`（供编译面板写回磁盘）；真机「长按编辑闪方形界面」的根因修复 | 2026-12-08 |
+| `app/core/fs/assetSync.ts` | **修改**：扫描合并时把缩放前的 `originalBlob` 带到磁盘版本上（否则切后台再回来「还原原始尺寸」会消失），并避免每次扫描重复换对象 | 2026-12-07 |
+| `app/core/fs/assetSync.test.ts` | **修改**：补 1 条原始素材跨扫描保留用例 | 2026-12-07 |
+| `app/core/componentSetup.ts` | **修改**：`addComponentWithDefaults` 支持 `autoAssets / assetColor`（时间组件不再强制自动配素材、颜色可选）；新增 `addTextComponentWithSource`（星期/年月日）；指针创建后把轴点摆到画布中心 | 2026-12-07 |
+| `app/components/ResourceScaler.tsx` | **修改**：新增「还原原始尺寸」；宽高禁止 <2px 并提示；当前尺寸未知时不再显示 0×0 | 2026-12-07 |
+| `app/components/mobile/MobileAssetLibrary.tsx` | **修改**：单击素材 = 打开属性页（不再直接落画布）；长按 500ms 删除（带确认）；补常驻删除提示图标、禁用系统长按菜单、文案更新 | 2026-12-07 |
+| `app/components/mobile/QuickAddSheet.tsx` | **修改**：点「数字时间→小时/分钟/秒」先弹属性菜单（自动配素材开关 + 颜色）；新增「日期」（星期/年/月/日）与「指针」（时针/分针/秒针）二级列表 | 2026-12-07 |
+| `app/components/mobile/mobileUi.test.ts` | **修改**：素材页断言改为 `onOpenAsset`；新增 4 条（时间属性菜单默认不自动配、日期/指针列表、星期数据源、素材单击/长按） | 2026-12-07 |
+| `app/components/Sidebar.tsx` | **修改**：素材回调 `onUseAsset → onOpenAsset`；元素页新增触屏**长按左侧手柄拖动排序**（Pointer 长按 400ms + 按行命中），鼠标仍走 HTML5 拖放；列表顶部加手机操作提示 | 2026-12-07 |
+| `app/components/AssetInspector.tsx` | **修改**：图片资产新增「放到画布中心」卡片（单击素材改为打开属性后放图入口不丢）；补 `toast` 导入 | 2026-12-07 |
+| `app/components/CanvasStage.tsx` | **修改**：删除画布工具栏「新建」旁的「属性」按钮（真机反馈点了没反应）与相关无用状态/图标导入 | 2026-12-07 |
+| `app/components/Inspector.tsx` | **修改**：项目属性子页新增「导出文件名」输入（存 `description.xml` 的 `exportFileName`，随工程保存），实时显示实际文件名 | 2026-12-07 |
+| `app/components/PreviewBackgroundDropdown.tsx` | **修改**：弹出菜单按可用空间自动向上翻转并夹在视口内（真机「更多」面板底部菜单出屏）；挂载后按真实高度再校正 | 2026-12-07 |
+| `app/components/BackgroundRemovalDialog.tsx` | **修改**：`createPortal(document.body)`（不再被属性抽屉层叠上下文压住，抽屉横杠不会盖在对话框上）；遮罩 `onPointerDown → onClick` + 面板内 `stopPropagation` | 2026-12-07 |
+| `app/components/dialogs/FontAtlasDialog.tsx` | **修改**：`createPortal(document.body)`；手机端宽度/内边距交给 CSS（修「TTF 做素材的页面显示错误」） | 2026-12-07 |
+| `app/components/dialogs/BuildBinDialog.tsx` | **修改**：导出文件名改读 `exportFileNameOf(project)`；自动修复返回的壁纸裁切素材立刻写回工程目录；面板顶部显示真实文件名 | 2026-12-07 |
+| `app/App.tsx` | **修改**：素材页单击改为 `openAssetInspector`（不再 `addResourceToCanvas`）；Sidebar 回调同步改名 | 2026-12-07 |
+| `app/styles.css` | **修改/追加**：末段新增「2.1.1」样式（时间属性菜单开关/色板、素材长按提示、元素拖动提示与手柄触控宽度、导出文件名提示）；修 TTF 对话框宽度、预览底色菜单限高滚动、开始页手机端居中 | 2026-12-07 |
+| `package.json`、`package-lock.json`、`../android-host/build.gradle.kts`、`app/core/about-manifest.json`、`app/core/about.ts` | **修改**：版本 2.1.1 / versionCode 211 / 源码 tag `v2.1.1`（五处同步；本轮暂不推 GitHub） | 2026-12-07 |
+| `README.md` | **修改**：当前版本与 2.1.1 说明（纯文档） | 2026-12-07 |
+
+仓库级（非 app-web）同批改动：
+
+| 文件 | 改动 |
+| --- | --- |
+| `docs/HANDOFF.md`、`docs/README.md`、`docs/history-and-development.md`、`docs/product.md`、`docs/architecture.md`、`docs/ui-design.md` | 版本口径 2.1.0 → 2.1.1；HANDOFF 新增「2.1.1 增量」章节（12 项修复 + 新组件 + 验证记录） |
+
+---
+
+## 2026-12-07 · 2.1.1（真机反馈 15 项：包体/写坏表 / 组合图片 / 自定义字体 / 视频动图 / 免责声明 …）
+
+> 本轮重点：**导出的 bin 会把真机写坏**（无限重启 / 恢复出厂 / 黑屏 / 单图 6 MB）。
+> 根因是「默认 RGBA32 + 超出画布的巨图 + 预览块引用同一张巨图 + 未上画布的资源全部打包」。
+> 下面按文件列改动；格式字段口径未改，改动都在「选什么图 / 打进多少像素 / 导出前归一化」。
+
+| 文件 | 改动 | 日期 |
+| `app/format-definition/manifest-spec.json` | **修改**：Image / ImageArray 的 `format` 默认值 `RGBA32 → indexed8`（9 份真实 O62 包全部是 indexed8；RGBA32 无样本支撑且内存 ×4） | 2026-12-07 |
+| `app/core/compiler/index.ts` | **修改**：`imageFormat()` 缺省值改为 `indexed8`。RGBA32 的 1536×1152 单图解压 7 MB，真机直接 OOM（`resource (14).bin` 无限重启的根因） | 2026-12-07 |
+| `app/core/projectRepair.ts` | **修改**：①`cropImagesToCanvas` 取代壁纸裁切 —— 任何**超出画布**的图片都裁到「图片矩形 ∩ 画布」，并把 Layout 的 x/y 换算回裁切后位置（视觉零差异、体积大降）；②新增 `normalizeImageFormats`（显式 RGBA32/RGB565A8 → indexed8）；③新增 `normalizeThemePreviewRefs`（样式预览图必须是指向 `_preview/` 的 326×326 缩略图，不合格的清掉并重新生成）；④预览图资源不再被「缺少图片」误补成占位图 | 2026-12-08 |
+| `app/core/visibleArea.ts` | **修改**：裁切请求新增 `maskRadius`（只有裁完正好等于整块画布时才做圆角蒙版，局部裁切不蒙）；新增 `croppedAssetPixels`（按当前像素裁，避免 sourceXY 与 originalBlob 尺寸不一致导致错位） | 2026-12-07 |
+| `app/core/resourceReachability.ts` | **新增**：按「Theme/Layout/预览/背景 + `@引用` 递归」算出可达资源；导出只编译可达资源（未放到画布的图 / 图集 / 附加文件不进 bin） | 2026-12-07 |
+| `app/core/resourceReachability.test.ts` | **新增**：5 条（引用可达性 / 组合-图集-翻译递归 / 预览与背景入口 / 剔除未引用 / 无改动时原对象） | 2026-12-07 |
+| `app/components/dialogs/BuildBinDialog.tsx` | **修改**：编译前对工程做引用可达性收口，并在自动修复清单里列出「已跳过 N 个没有放到画布上的资源」；工程本身不删资源 | 2026-12-07 |
+| `app/core/compiler/verify.ts` | **修改**：产物自检新增 ①预览块必须是 326×326 `indexed8`（含每个普通面的预览块）；②任何图像/图集帧不得超过画布尺寸（超了就是真机重启现场） | 2026-12-07 |
+| `app/core/compiler/image.ts` | **修改**：新增自研快速调色板量化（≤256 色走精确调色板；更多色走中位切分，无抖动），替代 `image-q` 的固定 4 秒/张开销 —— 示例工程编译 71 s → 0.9 s；颜色数与索引完全确定，SHA 稳定 | 2026-12-07 |
+| `app/device-definition/devices/*.json`（16 款） | **修改**：`indexed8Dithering` / `imageArrayIndexed8Dithering` 由 `floyd-steinberg` 改为 `nearest`（不抖动：RLE 体积更小、导出更快；表盘图多为扁平色块，抖动只会变大变慢） | 2026-12-07 |
+| `app/core/customFonts.ts` | **新增**：自定义 TTF/OTF 字体管理（工程内 `fonts/` 素材、`description.editorFonts` 资源名→字体映射、`FontFace` 注册、按资源名的字体族查表）。明确口径：`resource.bin` 的文字只有设备内置 fontId，第三方字体只能用于编辑器预览 | 2026-12-07 |
+| `app/core/customFonts.test.ts` | **新增**：6 条（ttf/otf 识别 / 映射读写 / 坏 JSON 容错 / 路径归一化 / 字体族名稳定 / 无浏览器能力安全跳过） | 2026-12-07 |
+| `app/components/TextStylePanel.tsx` | **修改**：文字样式新增「我的字体（TTF/OTF）」：导入到 `fonts/`、chip 选择、切回内置字体，并直说「只影响预览」；`projectDirectory` 传入 | 2026-12-07 |
+| `app/components/renderers/TextAndNumberRenderer.tsx` | **修改**：`getFontFamily` 支持按资源名取自定义字体族（预览真实使用用户字体） | 2026-12-07 |
+| `app/App.tsx` | **修改**：①首次启动强制免责声明（`DisclaimerGate`，5 秒倒计时后才可确认，状态存 localStorage）；②左上角返回**任何情况下都二次确认**（`requestCloseProject`）；③自定义字体按工程签名预加载；④接入 `VideoAtlasDialog` | 2026-12-07 |
+| `app/components/dialogs/DisclaimerGate.tsx` | **新增**：免责声明页（开源/仓库地址/解释权/学习用途/损失免责 + 5 秒倒计时 + 打开仓库） | 2026-12-07 |
+| `app/components/ResourceScaler.tsx` | **修改**：缩放改为每次 ±5%、滑杆/预设只改数字，点「确定缩放」才真正重采样（不再点一下就改素材） | 2026-12-07 |
+| `app/components/mobile/QuickAddSheet.tsx` | **修改**：「更多组件…」改名「高级」；新增「动图（视频）」入口（打开视频 → 帧动画对话框） | 2026-12-07 |
+| `app/components/AddResourceDialog.tsx` | **修改**：完整类型列表新增「动效 · 视频动图（帧动画）」入口（`onPickVideo`）——修「高级/更多组件页的视频入口」 | 2026-12-07 |
+| `app/core/videoAtlas.ts` | **新增**：视频 → 帧图集的规划与抽帧。≤3 秒校验、按画布比例居中裁切（看不见的画面不编码）、帧数×每帧像素落在体积预算内、帧率可选（24/15/12/8） | 2026-12-07 |
+| `app/core/videoAtlas.test.ts` | **新增**：10 条（73 帧/预算/超时长拒绝/容差/比例/帧数上限/裁切三种方向） | 2026-12-07 |
+| `app/components/dialogs/VideoAtlasDialog.tsx` | **新增**：选视频 → 校验 → 参数（帧率/体积预算）→ 抽帧带进度 → 写 `generated/video/**` → 生成 ImageArray + 加 Sprite 到画布中心 | 2026-12-07 |
+| `app/components/Inspector.tsx` | **修改**：组合组件（Widget）新增「添加图片」入口（子项区顶部 + 列表底部），选图后自动建 Image 资源并加子项引用；`ChildEditor` 传 `projectDirectory` | 2026-12-07 |
+| `app/components/dialogs/WidgetImageDialog.tsx` | **新增**：组合组件选图对话框（手机选图 / 素材库九宫格） | 2026-12-07 |
+| `app/components/Sidebar.tsx` | **修改**：文件页的折叠「图集」节点新增删除按钮：一次删掉整套帧，并移除引用它们的 ImageArray 资源（带二次确认与画布引用提示） | 2026-12-07 |
+| `app/components/CanvasStage.tsx` | **修改**：①网格辅助线改为独立覆盖层（`.stage-grid-overlay`，z-index 5）—— 加背景图后不再被遮挡；②拖动尺寸角标夹在画布内（大图不再把「像素尺寸」提示推到画布外） | 2026-12-07 |
+| `app/components/AssetInspector.tsx` | **修改**：「实际尺寸」预览改为单层纯色底并隐藏悬浮尺寸标签（不再出现「后面多一层」） | 2026-12-07 |
+| `app/styles.css` | **修改/追加**：免责声明、组合添加图片、自定义字体导入、视频动图对话框、网格覆盖层、实际尺寸预览、尺寸角标等样式 | 2026-12-07 |
+| `public/demo/manifest.xml`、`public/demo/resources/preview-1.png`、`preview-2.png` | **修改**：示例工程图片格式统一 indexed8；预览图缩到 326×326（与新口径一致） | 2026-12-07 |
+| `app/core/projectRepair.test.ts`、`app/core/compiler/verify.test.ts`、`app/core/vfcRoundtrip.test.ts`、`app/core/compiler/image.test.ts` | **修改**：补格式/预览图归一化、预览 326 口径、画布尺寸自检、编译超时等用例与断言 | 2026-12-08 |
+| `package.json`、`package-lock.json`、`../android-host/build.gradle.kts`、`app/core/about-manifest.json`、`app/core/about.ts` | **修改**：版本 2.1.1 / versionCode 212 / 源码 tag `v2.1.1`（五处同步；本轮不推 GitHub） | 2026-12-07 |
+| `../DISCLAIMER.md` | **新增（仓库根目录）**：免责声明全文（中文 + 英文摘要），与首次启动的声明页内容一致 | 2026-12-07 |
+| `app/core/imageImport.ts` | **新增**：位图尺寸测量与「非 PNG → PNG」转码。`isRasterImagePath` / `pngPathFor` / `uniquePngPath` / `isPngBlob`（按文件头判断）/ `decodeRasterSize` / `rasterToPng`（`createImageBitmap` + canvas，超过 4096px 等比缩小）/ `convertRasterAssetToPng`；解码/画布可注入（jsdom 单测用） | 2026-12-08 |
+| `app/core/imageImport.test.ts` | **新增**：13 条（位图扩展名 / 路径转 .png / 重名避让 / PNG 文件头识别 / JPG 量尺寸 / 坏图返回 null / 无 `createImageBitmap` 返回 null / 原像素转码 / 超大图缩到 4096 / 画布不可用 / 素材对象转码 / 重编码失败 / 新 object URL） | 2026-12-08 |
+| `app/core/projectIO.ts` | **修改**（2.1.1 修复）：`imageMetadata` 不再只给 `.png` 量尺寸 —— 所有位图（PNG/JPG/JPEG/WebP/GIF/BMP）走 `decodeRasterSize`，量不出来也标记 `imageMetadataLoaded`（真机「JPG 导入后提示尺寸读不出来」的根因） | 2026-12-08 |
+| `app/core/assetImport.ts` | **修改**（2.1.1 修复）：新增 `prepareImportedAsset`（量尺寸 + 非 PNG 转 PNG，非图片素材原样）；`importFilesToProject` 先转码再定重名路径，结果新增 `convertedPaths` / `downscaled` / `dimensionMissing`（不再静默 0×0）；`decodeDeps` 供单测注入 | 2026-12-08 |
+| `app/core/assetImport.test.ts` | **新增**：11 条（JPG→PNG / PNG 内容只改扩展名 / PNG 只补尺寸 / 读不出尺寸如实上报 / 字体原样 / 真机文件名场景 / 同名 PNG 避让 `_2` / 超大图缩小 / 解不出保留原文件 / 混合导入 / 结果类型） | 2026-12-08 |
+| `app/core/projectRepair.ts` | **修改**（2.1.1 修复）：新增 `normalizeRasterAssetsToPng` —— 导出前把被 `Image`/`ImageArray` 引用的 JPG/WebP 位图转成 PNG 并改写 `src`，返回 `removedAssetPaths` 供调用方删旧文件；`fillMissingAssetReferences` 不再把「文件确实存在但非 PNG」判成缺图（转码失败时保留原引用，让校验器如实报「必须使用 PNG」，不再换成 64×64 占位图） | 2026-12-08 |
+| `app/core/projectRepair.test.ts` | **修改**：新增 4 条（JPG 转 PNG 并改写 src / 重名避让 / 转码不可用时不换占位图 / 转码后幂等） | 2026-12-08 |
+| `app/components/dialogs/BuildBinDialog.tsx` | **修改**（2.1.1 修复）：自动修复把转码后的 PNG 写回工程目录，并删掉作废的旧素材文件（`.jpg` 等），避免重开工程时素材库里出现两份 | 2026-12-08 |
+| `app/components/Sidebar.tsx` | **修改**（2.1.1 修复）：导入改走 `prepareImportedAsset`（桌面导入路径同样量尺寸 + 转 PNG） | 2026-12-08 |
+| `app/components/mobile/MobileAssetLibrary.tsx` | **修改**（2.1.1 修复）：导入提示写明「非 PNG 自动转 PNG」；成功提示列出转码张数 / 超大图缩小 / 读不出尺寸的具体文件名 | 2026-12-08 |
+| `../android-host/build.gradle.kts`、`app/core/about-manifest.json` | **修改**：versionCode 212 → **213**（versionName 仍 `2.1.1`，可直接覆盖升级 212 包） | 2026-12-08 |

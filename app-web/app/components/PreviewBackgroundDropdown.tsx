@@ -26,21 +26,44 @@ export function PreviewBackgroundDropdown() {
   const currentOption =
     PREVIEW_BG_OPTIONS.find((opt) => opt.key === previewBackground) ?? PREVIEW_BG_OPTIONS[0];
 
+  /**
+   * 修复（HoroSmith 2026-12-07，2.1.1，真机反馈）：弹出菜单在「更多」面板底部时
+   * 总是向下展开，4 个选项直接超出屏幕（下半截看不见也点不到）。
+   * 现在按可用空间自动翻转：下面放不下且上面更宽裕就向上展开，
+   * 并把 top 夹在视口内；菜单本体另有 max-height + 滚动兜底（见 styles.css）。
+   */
   const updatePosition = () => {
-    if (btnRef.current) {
-      const rect = btnRef.current.getBoundingClientRect();
-      setMenuPos({
-        top: Math.round(rect.bottom + 6),
-        right: Math.max(8, Math.round(window.innerWidth - rect.right)),
-      });
-    }
+    const button = btnRef.current;
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    const estimatedHeight = 4 * 44 + 12;
+    const menuHeight = menuRef.current?.offsetHeight || estimatedHeight;
+    const spaceBelow = window.innerHeight - rect.bottom - 8;
+    const spaceAbove = rect.top - 8;
+    const openUpward = menuHeight > spaceBelow && spaceAbove > spaceBelow;
+    const rawTop = openUpward ? rect.top - menuHeight - 6 : rect.bottom + 6;
+    const top = Math.round(Math.max(8, Math.min(rawTop, window.innerHeight - menuHeight - 8)));
+    const right = Math.max(8, Math.round(window.innerWidth - rect.right));
+    setMenuPos((previous) => (
+      previous && previous.top === top && previous.right === right ? previous : { top, right }
+    ));
   };
 
   useLayoutEffect(() => {
     if (isOpen) {
       updatePosition();
     }
+    // updatePosition 只读 ref，不依赖外部状态；这里在打开瞬间先按估算高度摆一次。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
+
+  // 菜单真正挂载后（拿到了真实高度）再校正一次，避免长列表半截出屏。
+  useLayoutEffect(() => {
+    if (isOpen) {
+      updatePosition();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, menuPos?.top]);
 
   useEffect(() => {
     if (!isOpen) return;

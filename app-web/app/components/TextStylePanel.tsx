@@ -10,10 +10,21 @@
  * 面板只负责展示与调用 onChange（Inspector 里的 changeResource 仍统一处理
  * 普通/圆弧切换时清字段的确认逻辑），不直接改 store。
  */
-import { useEffect, useState } from "react";
-import { Type } from "lucide-react";
-import type { WatchfaceResource } from "../core/model";
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Type, Upload } from "lucide-react";
+import { getResourceName, type WatchfaceResource } from "../core/model";
 import { TextView } from "./renderers/TextAndNumberRenderer";
+import { useEditorStore } from "../store/editorStore";
+import {
+  activateCustomFont,
+  customFontAssets,
+  deactivateCustomFont,
+  editorFontOf,
+  isCustomFontAsset,
+  withEditorFont,
+} from "../core/customFonts";
+import { filesFromPicked, importFilesToProject } from "../core/assetImport";
+import { pickFilesFromDevice, toast } from "../core/fs/hostBridge";
 
 /**
  * 表盘字体选项：`value` 写进 `resource.bin` 的 `fontId`，**由手表用自带字体渲染**，
@@ -69,6 +80,8 @@ const SIZE_PRESETS = [16, 20, 24, 28, 32, 40, 48, 64];
 interface TextStylePanelProps {
   resource: WatchfaceResource;
   onChange: (key: string, value: string) => void;
+  /** 新增（2.1.1 修订）：导入自定义 TTF/OTF 时需要写进工程目录。 */
+  projectDirectory?: FileSystemDirectoryHandle | null;
 }
 
 function commitNumber(
@@ -195,7 +208,120 @@ function Chips({
   );
 }
 
-export function TextStylePanel({ resource, onChange }: TextStylePanelProps) {
+/**
+ * 新增（HoroSmith 2026-12-07，2.1.1 修订）：自定义字体选择器。
+ *
+ * 说明口径（不能骗用户）：`resource.bin` 的文字只有「手表内置字体编号」这一个字段，
+ * 第三方字体装不进表盘包。所以这里选中的字体**只在编辑器预览里生效**，
+ * UI 里也直说了这一点；想在手表中看到自己的字体，得把文字转成图片组件（或数字图集）。
+ */
+function CustomFontPicker({
+  resource,
+  projectDirectory,
+}: {
+  resource: WatchfaceResource;
+  projectDirectory?: FileSystemDirectoryHandle | null;
+}) {
+  const project = useEditorStore((state) => state.project);
+  const updateDescription = useEditorStore((state) => state.updateDescription);
+  const replaceAssetLibrary = useEditorStore((state) => state.replaceAssetLibrary);
+  const [busy, setBusy] = useState(false);
+  const resourceName = getResourceName(resource);
+  const fonts = useMemo(() => customFontAssets(project), [project.assets]);
+  const selected = editorFontOf(project, resourceName);
+
+  const choose = async (path: string | undefined) => {
+    // 先注册字体再写工程数据：updateDescription 会触发一次重渲染，
+    // 此时字体族已经在注册表里，预览才会立刻换成用户字体。
+    if (!path) {
+      deactivateCustomFont(resourceName);
+      updateDescription("editorFonts", withEditorFont(project, resourceName, undefined));
+      return;
+    }
+    const asset = project.assets[path];
+    if (asset) {
+      const family = await activateCustomFont(resourceName, asset);
+      if (!family) {
+        toast("字体加载失败：这个文件可能不是有效的 TTF/OTF");
+        return;
+      }
+    }
+    updateDescription("editorFonts", withEditorFont(project, resourceName, path));
+  };
+
+  const importFont = async () => {
+    setBusy(true);
+    try {
+      const picked = await pickFilesFromDevice({ mime: "font/ttf,font/otf,application/x-font-ttf,application/x-font-opentype" });
+      if (!picked || picked.length === 0) return;
+      const files = filesFromPicked(picked).filter((file) => /\.(ttf|otf)$/i.test(file.name));
+      if (files.length === 0) {
+        toast("请选择 .ttf 或 .otf 字体文件");
+        return;
+      }
+      const result = await importFilesToProject({ project, files, folder: "fonts", directory: projectDirectory });
+      const imported = result.paths.map((path) => result.assets[path]).filter((asset) => asset && isCustomFontAsset(asset));
+      if (imported.length === 0) {
+        toast("字体导入失败");
+        return;
+      }
+      replaceAssetLibrary(result.assets, result.folders);
+      const path = imported[0].path;
+      const family = await activateCustomFont(resourceName, imported[0]);
+      if (!family) {
+        toast("字体加载失败：这个文件可能不是有效的 TTF/OTF");
+        return;
+      }
+      updateDescription("editorFonts", withEditorFont(useEditorStore.getState().project, resourceName, path));
+      toast(`已导入字体 ${path.split("/").at(-1)}，预览立刻生效`);
+    } catch (error) {
+      toast(error instanceof Error ? `字体导入失败：${error.message}` : "字体导入失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="ts-field">
+      <div className="ts-label-row">
+        <span className="ts-label">我的字体（TTF/OTF）</span>
+        {selected ? <small className="ts-hint">预览使用自定义字体</small> : null}
+      </div>
+      {fonts.length > 0 ? (
+        <div className="ts-chips">
+          {fonts.map((asset) => (
+            <button
+              key={asset.path}
+              type="button"
+              className={`ts-chip${selected === asset.path ? " is-active" : ""}`}
+              onClick={() => { void choose(asset.path); }}
+              title={asset.path}
+            >
+              {asset.path.split("/").at(-1)?.replace(/\.(ttf|otf)$/i, "")}
+            </button>
+          ))}
+          {selected ? (
+            <button type="button" className="ts-chip" onClick={() => { void choose(undefined); }}>
+              用内置字体
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <p className="ts-hint">还没有导入过字体；导入后可以在预览里用你的字形排版。</p>
+      )}
+      <button type="button" className="mv-ghost-btn ts-import-font-btn" disabled={busy} onClick={() => { void importFont(); }}>
+        {busy ? <Loader2 size={14} className="spin" /> : <Upload size={14} />}
+        {busy ? "正在导入字体…" : "导入 TTF / OTF"}
+      </button>
+      <p className="ts-hint">
+        自定义字体只用于编辑器预览：`resource.bin` 里文字用的是手表内置字体（fontId），手表端装不了第三方字体。
+        想让手表上也显示你的字体，请用「图集 / 数字图集」或把这几行字做成图片组件。
+      </p>
+    </div>
+  );
+}
+
+export function TextStylePanel({ resource, onChange, projectDirectory }: TextStylePanelProps) {
   const attrs = resource.attrs;
   const isArc = attrs.style === "arc";
   const [text, setText] = useState(attrs.string ?? "");
@@ -253,6 +379,9 @@ export function TextStylePanel({ resource, onChange }: TextStylePanelProps) {
         </div>
 
         <Chips label="字体" value={attrs.fontId || "misans"} options={FONT_OPTIONS} onChange={(value) => onChange("fontId", value)} />
+
+        {/* 新增（HoroSmith 2026-12-07，2.1.1 修订，用户要求）：可以用自己导入的 TTF/OTF 字体。 */}
+        <CustomFontPicker resource={resource} projectDirectory={projectDirectory} />
 
         <div className="ts-field">
           <div className="ts-label-row"><span className="ts-label">字号</span></div>

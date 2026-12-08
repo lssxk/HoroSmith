@@ -64,6 +64,16 @@ export interface AddComponentOptions {
    * 手机端「添加组件」用它把「数字时间」直接建成小时 / 分钟 / 秒，不再让用户建完再去属性里找数据源。
    */
   attrs?: Attributes;
+  /**
+   * 新增（HoroSmith 2026-12-07，2.1.1）：是否自动生成并绑定默认素材。
+   *
+   * 真机反馈：点「数字时间」就自动铺一套数字图，用户想用自己的图时还得先删掉。
+   * 手机端添加时间组件现在会先弹属性菜单，由用户选「自动配素材」；
+   * 设为 false 时只建组件本身，数字图 / 指针图之后在属性面板里选或生成。
+   */
+  autoAssets?: boolean;
+  /** 自动生成的素材颜色（数字图 / 指针图），默认白色。 */
+  assetColor?: string;
 }
 
 /**
@@ -79,11 +89,17 @@ export async function addComponentWithDefaults(
   const resource = useEditorStore.getState().project.resources.find((entry) => entry.id === resourceId);
   if (!resource) throw new Error("组件创建失败");
 
+  if (options.autoAssets === false) {
+    selectLayoutOf(resourceId);
+    return resourceId;
+  }
+
   if (IMAGE_COMPONENTS.has(type)) {
     const state = useEditorStore.getState();
+    const color = options.assetColor ?? "#ffffff";
     const asset = type === "DataItemPointer"
-      ? await createPointerAsset(state.project)
-      : await createProgressAsset(state.project, resource.attrs, type === "DataItemArcProgressBar");
+      ? await createPointerAsset(state.project, color)
+      : await createProgressAsset(state.project, resource.attrs, type === "DataItemArcProgressBar", color);
     await persistAssets([asset], directory);
     const imageId = useEditorStore.getState().addResource("Image", {
       src: asset.path,
@@ -96,10 +112,31 @@ export async function addComponentWithDefaults(
       const pivot = pointerGeometry();
       useEditorStore.getState().updateResource(resourceId, "pivotX", String(pivot.pivotX));
       useEditorStore.getState().updateResource(resourceId, "pivotY", String(pivot.pivotY));
+      /**
+       * 新增（HoroSmith 2026-12-07，2.1.1）：指针先把「轴点」摆到画布中心。
+       *
+       * 指针在格式里是「图片 + 轴点 + 角度」，添加到画布时如果按 0×0 占位尺寸居中，
+       * 12×140 的指针会以左上角落在画布中心，轴点跑到右下 —— 旋转起来明显不对。
+       * 这里按 pivot 反推 Layout，让轴点正好在画布中心，用户只需要调角度/长度。
+       */
+      const themeId = useEditorStore.getState().selectedThemeId;
+      const currentName = useEditorStore.getState().project.resources.find((entry) => entry.id === resourceId)?.attrs.name;
+      const theme = useEditorStore.getState().project.themes.find((entry) => entry.id === themeId);
+      const targetLayout = theme?.layouts.find((entry) => {
+        const name = entry.attrs.ref.startsWith("@") ? entry.attrs.ref.slice(1) : entry.attrs.ref;
+        return Boolean(currentName) && name === currentName;
+      });
+      if (targetLayout) {
+        const canvas = useEditorStore.getState().project.canvas;
+        useEditorStore.getState().updateLayout(themeId, targetLayout.id, {
+          x: String(Math.round(canvas.width / 2 - pivot.pivotX)),
+          y: String(Math.round(canvas.height / 2 - pivot.pivotY)),
+        });
+      }
     }
   } else if (ATLAS_COMPONENTS.has(type)) {
     if (type === "DataItemImageNumber") {
-      const atlas = await createDigitAtlasAssets(useEditorStore.getState().project);
+      const atlas = await createDigitAtlasAssets(useEditorStore.getState().project, { color: options.assetColor });
       await persistAssets(atlas.assets, directory);
       const arrayId = useEditorStore.getState().addResourceWithChildren(
         "ImageArray",
@@ -159,6 +196,20 @@ export function availableFileAssets(project: { assets: Record<string, ProjectAss
   return Object.keys(project.assets)
     .filter((path) => !/\.png$/i.test(path) && !isPreviewAsset(path))
     .sort(compareAssetNames);
+}
+
+/**
+ * 新增（HoroSmith 2026-12-07，2.1.1）：建一个文字组件并写入它的数据源。
+ *
+ * 文字资源的数据源在 `Content` 子项上（不是资源自己的属性），所以「星期 / 年 / 月 / 日」
+ * 不能只传 attrs，必须建完再改子项；这里集中一处，手机添加页与以后的预设共用。
+ */
+export function addTextComponentWithSource(source: string, attrs: Attributes): string {
+  const resourceId = useEditorStore.getState().addResourceToCanvas("DataItemText", attrs);
+  const resource = useEditorStore.getState().project.resources.find((entry) => entry.id === resourceId);
+  const child = resource?.children[0];
+  if (child) useEditorStore.getState().updateChild(resourceId, child.id, "source", source);
+  return resourceId;
 }
 
 /**

@@ -849,6 +849,11 @@ button.directory-gate-button:disabled {
 
 .preview-bg-menu {
   position: fixed;
+  /* 修复（2.1.1）：真机上「更多」面板底部的下拉菜单会超出屏幕。
+     组件已按空间自动向上翻转，这里再限高 + 可滚动兜底。 */
+  max-height: min(52vh, 320px);
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
   min-width: 145px;
   padding: 4px;
   background: #1c222a;
@@ -2780,8 +2785,17 @@ button.directory-gate-button:disabled {
   user-select: none;
 }
 
-.watchface-stage.has-grid,
-.watchface-stage.grid-corner {
+/*
+ * 修改（HoroSmith 2026-12-07，2.1.1 修订，真机反馈）：网格辅助线改为**独立图层**画在图片之上。
+ * 以前网格是 `.watchface-stage` 的背景（background-image），用户一加背景图就把它整块盖住，
+ * 辅助线（10px / 50px 网格）完全看不见。现在叠在 layout 节点（z-index:1）之上、
+ * 选中框与吸附参考线（z-index:99）之下，既不被图片遮挡，也不抢交互。
+ */
+.stage-grid-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
   background-image:
     linear-gradient(rgb(74 154 149 / 30%) 1px, transparent 1px),
     linear-gradient(90deg, rgb(74 154 149 / 30%) 1px, transparent 1px),
@@ -2791,13 +2805,7 @@ button.directory-gate-button:disabled {
   background-position: 0 0, 0 0, 0 0, 0 0;
 }
 
-.watchface-stage.grid-center {
-  background-image:
-    linear-gradient(rgb(74 154 149 / 30%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(74 154 149 / 30%) 1px, transparent 1px),
-    linear-gradient(rgb(47 205 194 / 52%) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(47 205 194 / 52%) 1px, transparent 1px);
-  background-size: 10px 10px, 10px 10px, 50px 50px, 50px 50px;
+.stage-grid-overlay.is-center {
   background-position: center center, center center, center center, center center;
 }
 
@@ -9755,11 +9763,16 @@ button.directory-gate-button:disabled {
 }
 
 .font-atlas-dialog {
-  width: min(560px, 94vw);
+  /* 修复（2.1.1）：旧值 `min(560px, 94vw)` 在手机上比 `.modal-backdrop` 的内容盒还宽
+     （backdrop 左右各有 28px 内边距），右侧一半控件直接溢出屏幕 —— 真机表现就是
+     「TTF 做素材的页面显示错误」。改成跟随父容器宽度，并补上与其它对话框一致的内边距。 */
+  width: 100%;
+  max-width: 560px;
   max-height: 88vh;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 16px 18px calc(16px + env(safe-area-inset-bottom, 0px));
   overflow-y: auto;
 }
 
@@ -10279,13 +10292,19 @@ button,
     overflow-wrap: anywhere;
   }
 
+  /* 修改（HoroSmith 2026-12-07，2.1.1，真机反馈）：开始页内容要居中显示。
+     旧规则在手机上改成 `align-items:flex-start`，卡片贴在状态栏下面，上下留白全在底部。 */
   .start-screen {
-    align-items: flex-start;
+    align-items: center;
+    justify-content: center;
     padding: calc(16px + env(safe-area-inset-top, 0px)) 14px calc(20px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
   }
 
+  /* 内容比屏幕高时仍然从上往下排，避免被 flex 居中裁掉顶部（margin:auto 是安全的居中写法）。 */
   .start-card {
     width: 100%;
+    margin: auto;
   }
 }
 
@@ -11398,6 +11417,9 @@ button,
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 4px 12px rgb(22 26 31 / 12%);
+  /* 修改（2026-12-07，2.1.1 修订）：尺寸角标要压在图片上，也需要能贴到画布边缘显示。 */
+  z-index: 20;
+  transform: none;
 }
 
 /* 修缺陷：素材九宫格背板原来是深色棋盘格，在亮色界面里像一块洞 */
@@ -11526,4 +11548,541 @@ button,
   .build-bar::-webkit-progress-value {
     transition: none !important;
   }
+}
+
+
+/* ─────────────────────────────────────────────────────────────
+   2.1.1（2026-12-07）：素材手势 / 元素长按排序 / 时间组件属性菜单
+   ───────────────────────────────────────────────────────────── */
+
+/* 素材九宫格：单击打开属性，长按删除；禁用系统长按菜单，并给一个常驻删除提示。 */
+.mv-asset-tile {
+  position: relative;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.mv-asset-tile-hint {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: rgb(21 26 32 / 48%);
+  color: #ffffff;
+  font-style: normal;
+  pointer-events: none;
+}
+
+/* 元素页：长按左侧手柄拖动排序 */
+.layout-drag-hint {
+  margin: 8px 12px 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--teal-soft);
+  color: #1f5c56;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.layout-drag-handle {
+  /* 手指从手柄上垂直拖动时不能被当成列表滚动，否则长按拖动会被取消。 */
+  touch-action: none;
+  cursor: grab;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.layout-row.is-dragging {
+  opacity: 0.6;
+}
+
+/* 「添加时间」的属性菜单：自动配素材开关 + 颜色选择 */
+.mv-option-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-strong);
+}
+
+.mv-option-summary .mv-type-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--teal-soft);
+  color: var(--teal);
+}
+
+.mv-option-summary strong {
+  display: block;
+  font-size: 15px;
+}
+
+.mv-option-summary small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.mv-option-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-strong);
+  text-align: left;
+}
+
+.mv-option-toggle.is-on {
+  border-color: rgb(40 114 114 / 45%);
+  background: var(--teal-soft);
+}
+
+.mv-option-toggle-track {
+  position: relative;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 26px;
+  border-radius: 999px;
+  background: #cfd4d3;
+  transition: background-color var(--vf-motion-2) var(--vf-ease-standard);
+}
+
+.mv-option-toggle.is-on .mv-option-toggle-track {
+  background: var(--teal);
+}
+
+.mv-option-toggle-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  transition: transform var(--vf-motion-2) var(--vf-ease-pop);
+}
+
+.mv-option-toggle.is-on .mv-option-toggle-knob {
+  transform: translateX(20px);
+}
+
+.mv-option-toggle-text strong {
+  display: block;
+  font-size: 14.5px;
+}
+
+.mv-option-toggle-text small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.mv-option-color-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper-strong);
+}
+
+.mv-option-color-label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.mv-option-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.mv-option-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  box-shadow: inset 0 0 0 1px rgb(21 26 32 / 18%);
+}
+
+.mv-option-swatch.is-active {
+  border-color: var(--accent);
+}
+
+.mv-option-color-input {
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+}
+
+@media (max-width: 900px) {
+  .mv-sheet .mv-option-swatch {
+    width: 34px;
+    height: 34px;
+  }
+
+  .preview-bg-option {
+    height: 44px;
+  }
+}
+
+/* 项目属性：导出文件名（2.1.1） */
+.export-name-field .field-row-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.export-name-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.export-name-hint strong {
+  color: var(--teal);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+@media (hover: none) {
+  /* 触屏手柄加宽到 34px，长按命中率更高（行高本身 48px） */
+  .layout-drag-handle {
+    width: 34px;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 修改（HoroSmith 2026-12-07，2.1.1 修订）：本批真机反馈新增的样式。
+ *  - 首次启动免责声明（强制阅读 5 秒）
+ *  - 组合组件「添加图片」对话框与入口按钮
+ *  - 自定义字体导入按钮
+ *  - 素材预览「实际尺寸」单层背景（不再多一层棋盘/悬浮标签）
+ * ------------------------------------------------------------------------ */
+
+.disclaimer-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) 14px max(12px, env(safe-area-inset-bottom));
+  background: rgb(18 22 26 / 78%);
+  backdrop-filter: blur(2px);
+  overflow: auto;
+}
+
+.disclaimer-card {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  background: #fdfcf8;
+  border: 1px solid #d9d3c6;
+  border-radius: 14px;
+  box-shadow: 0 18px 48px rgb(0 0 0 / 32%);
+}
+
+.disclaimer-header {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid #e7e1d5;
+  background: #fdf5eb;
+  border-radius: 14px 14px 0 0;
+}
+
+.disclaimer-warn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 10px;
+  background: #fde7d4;
+  color: #c05621;
+}
+
+.disclaimer-header h1 {
+  margin: 0;
+  font-size: 19px;
+  color: #8a3a12;
+}
+
+.disclaimer-sub {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: #8a7660;
+}
+
+.disclaimer-body {
+  padding: 14px 18px;
+  overflow: auto;
+  flex: 1;
+  font-size: 13.5px;
+  line-height: 1.72;
+  color: #33312c;
+}
+
+.disclaimer-body p {
+  margin: 0 0 10px;
+}
+
+.disclaimer-body strong {
+  color: #8a3a12;
+}
+
+.disclaimer-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px;
+  padding: 2px 6px;
+  font-size: 12.5px;
+  color: #1a6ea8;
+  background: #eef5fb;
+  border: 1px solid #cfe2f3;
+  border-radius: 6px;
+  word-break: break-all;
+  vertical-align: baseline;
+}
+
+.disclaimer-muted {
+  color: #7d776c;
+  font-size: 12px;
+}
+
+.disclaimer-muted code {
+  font-size: 11.5px;
+  padding: 1px 4px;
+  background: #efede6;
+  border-radius: 4px;
+}
+
+.disclaimer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid #e7e1d5;
+  background: #fbfaf6;
+  border-radius: 0 0 14px 14px;
+}
+
+.disclaimer-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #7d776c;
+}
+
+.disclaimer-accept {
+  flex: 1;
+  max-width: 240px;
+}
+
+.widget-image-dialog-body {
+  padding: 14px 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.widget-image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+}
+
+.widget-image-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #ddd8cd;
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.widget-image-tile img {
+  width: 100%;
+  height: 64px;
+  object-fit: contain;
+  background: #f4f3ef;
+  border-radius: 4px;
+}
+
+.widget-image-tile span {
+  font-size: 11px;
+  color: #5c5851;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.child-image-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  margin-right: 6px;
+  font-size: 12px;
+  color: #8a3a12;
+  background: #fdf0e3;
+  border: 1px solid #f0d6bd;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.child-image-add-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.child-footer-add-btn.is-image {
+  color: #8a3a12;
+  background: #fdf0e3;
+  border-color: #f0d6bd;
+}
+
+.ts-import-font-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 38px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+
+/* 「实际尺寸」预览：单层纯色底，去掉棋盘格与悬浮标签，避免看起来多一层。 */
+.asset-inspector-preview-box.is-actual-size {
+  background-color: #f2f1ed;
+  background-image: none;
+}
+
+.asset-inspector-preview-box.is-actual-size .asset-inspector-img {
+  box-shadow: none;
+  border-radius: 0;
+}
+
+/* 视频 → 帧动画对话框（HoroSmith 2026-12-07，2.1.1 修订） */
+.video-atlas-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 18px;
+  max-height: 72vh;
+  overflow: auto;
+}
+
+.video-atlas-error {
+  padding: 9px 11px;
+  font-size: 12.5px;
+  color: #a32a1a;
+  background: #fdecea;
+  border: 1px solid #f6c8c0;
+  border-radius: 8px;
+}
+
+.video-atlas-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  background: #f6f4ee;
+  border: 1px solid #e2dccf;
+  border-radius: 9px;
+}
+
+.video-atlas-summary small {
+  display: block;
+  color: #7d776c;
+  font-size: 11.5px;
+}
+
+.video-atlas-plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12px;
+  color: #4b4740;
+}
+
+.video-atlas-plan span {
+  padding: 3px 7px;
+  background: #eef5fb;
+  border: 1px solid #d3e3f2;
+  border-radius: 6px;
+}
+
+.video-atlas-plan small {
+  flex-basis: 100%;
+  color: #8a6b3a;
+}
+
+.video-atlas-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: #4b4740;
+}
+
+.video-atlas-progress-bar {
+  height: 6px;
+  background: #e6e2d8;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.video-atlas-progress-bar span {
+  display: block;
+  height: 100%;
+  background: #d1742c;
+  transition: width 0.2s ease;
+}
+
+.resource-type-card.is-video {
+  border-color: #f0d6bd;
+  background: #fdf7f0;
+}
+
+.resource-type-card.is-video .resource-type-icon {
+  color: #b4591f;
 }

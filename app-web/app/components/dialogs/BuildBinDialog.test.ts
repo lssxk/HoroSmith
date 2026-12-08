@@ -84,7 +84,7 @@ beforeAll(async () => {
   project.resources.push({
     id: "preview-image",
     type: "Image",
-    attrs: { name: "preview", src: "preview.png", format: "RGBA32", compressMethod: "RLEReversed" },
+    attrs: { name: "preview", src: "preview.png", format: "indexed8", compressMethod: "RLEReversed" },
     children: [],
   });
   project.themes[0].attrs.preview = "@preview";

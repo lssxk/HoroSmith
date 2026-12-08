@@ -8,7 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Minus, Plus } from "lucide-react";
 import { measureForPlacement } from "../core/layoutPlacement";
-import { applyResourceScale, layoutAnchorAdjustments, planResourceScale, sharedAssets } from "../core/resourceScale";
+import { applyResourceScale, layoutAnchorAdjustments, planResourceScale, restoreTargetOf, sharedAssets } from "../core/resourceScale";
 import type { WatchfaceResource } from "../core/model";
 import { useEditorStore } from "../store/editorStore";
 import { dialogManager } from "../core/dialog";
@@ -27,6 +27,9 @@ export function ResourceScaler({ resource }: { resource: WatchfaceResource }) {
 
   const size = useMemo(() => measureForPlacement(project, resource), [project, resource]);
   const plan = useMemo(() => planResourceScale(project, resource, 1), [project, resource]);
+  // 新增（2.1.1）：缩小会真的压缩素材像素，这里给出「还原原始尺寸」入口；
+  // 缩放时已保留原始字节，所以能回到原始清晰度，不再是一张放大的糊图。
+  const restore = useMemo(() => restoreTargetOf(project, resource), [project, resource]);
 
   useEffect(() => {
     setWidthInput(size.width > 0 ? String(size.width) : "");
@@ -79,9 +82,11 @@ export function ResourceScaler({ resource }: { resource: WatchfaceResource }) {
   const commitInputs = () => {
     const width = Math.round(Number(widthInput));
     const height = Math.round(Number(heightInput));
-    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
-      setWidthInput(String(size.width));
-      setHeightInput(String(size.height));
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width < 2 || height < 2) {
+      // 修复（2.1.1）：以前宽高可以被输成 0/负数，落盘会生成 0×0 的坏 PNG。
+      setWidthInput(size.width > 0 ? String(size.width) : "");
+      setHeightInput(size.height > 0 ? String(size.height) : "");
+      toast("宽高至少 2 px；过小会导致素材看不清");
       return;
     }
     if (width === size.width && height === size.height) return;
@@ -104,7 +109,9 @@ export function ResourceScaler({ resource }: { resource: WatchfaceResource }) {
       <div className="inspector-card-header"><span className="card-title-text">尺寸与缩放</span></div>
       <div className="inspector-card-body">
         <p className="inspector-hint">
-          当前 <strong>{size.width}×{size.height} px</strong>
+          {size.width > 0 && size.height > 0
+            ? <>当前 <strong>{size.width}×{size.height} px</strong></>
+            : <>当前尺寸未知</>}
           {plan.kind === "image" ? "（图片按新尺寸重新压缩，导出体积会同步变小）" : "（文字按字号缩放）"}
         </p>
         <div className="size-input-row">
@@ -133,15 +140,17 @@ export function ResourceScaler({ resource }: { resource: WatchfaceResource }) {
             />
           </label>
         </div>
+        {/* 修改（HoroSmith 2026-12-07，2.1.1 修订，真机反馈）：
+            以前点一下「－/＋」就按 10% 立即重采样素材，手一抖就改了原图分辨率、还得再点回来。
+            现在：每次点只调整 5%，滑杆/预设也只改数字，**点「确定缩放」才真正压缩素材**。 */}
         <div className="scale-slider-row">
-          {/* 修复（2026-12-10）：以前点「－/＋」只改百分比数字、不真正缩放，新手会以为没反应。
-              现在点一下立即按新比例缩放（滑杆仍然松手才应用，避免拖动时反复重采样）。 */}
           <button
             type="button"
             className="mv-icon-btn"
             disabled={busy}
-            onClick={() => { const next = Math.max(25, percent - 10); setPercent(next); void run(next / 100); }}
-            aria-label="缩小"
+            onClick={() => setPercent((current) => Math.max(25, current - 5))}
+            aria-label="缩小 5%"
+            title="每次缩小 5%，点「确定缩放」后才生效"
           >
             <Minus size={16} />
           </button>
@@ -153,23 +162,33 @@ export function ResourceScaler({ resource }: { resource: WatchfaceResource }) {
             value={percent}
             disabled={busy}
             onChange={(event) => setPercent(Number(event.target.value))}
-            onPointerUp={() => { void run(percent / 100); }}
-            onKeyUp={() => { void run(percent / 100); }}
           />
           <button
             type="button"
             className="mv-icon-btn"
             disabled={busy}
-            onClick={() => { const next = Math.min(200, percent + 10); setPercent(next); void run(next / 100); }}
-            aria-label="放大"
+            onClick={() => setPercent((current) => Math.min(200, current + 5))}
+            aria-label="放大 5%"
+            title="每次放大 5%，点「确定缩放」后才生效"
           >
             <Plus size={16} />
           </button>
           <span className="scale-percent">{percent}%</span>
         </div>
+        {restore ? (
+          <button
+            type="button"
+            className="mv-ghost-btn"
+            disabled={busy}
+            onClick={() => { void run(1, restore); }}
+            title={`把素材还原到原始像素 ${restore.width}×${restore.height}`}
+          >
+            还原原始尺寸（{restore.width}×{restore.height}）
+          </button>
+        ) : null}
         <div className="scale-preset-row">
           {PRESETS.map((value) => (
-            <button key={value} type="button" disabled={busy} onClick={() => { setPercent(value); void run(value / 100); }}>
+            <button key={value} type="button" disabled={busy} onClick={() => setPercent(value)}>
               {value}%
             </button>
           ))}
@@ -181,8 +200,11 @@ export function ResourceScaler({ resource }: { resource: WatchfaceResource }) {
           onClick={() => { void run(percent / 100); }}
         >
           {busy ? <Loader2 size={16} className="spin" /> : null}
-          {busy ? "正在压缩素材…" : `应用 ${percent}% 缩放`}
+          {busy ? "正在压缩素材…" : percent === 100 ? "确定缩放（当前 100%）" : `确定缩放（${percent}%）`}
         </button>
+        <p className="inspector-hint">
+          先点「－/＋」或拖滑杆选比例（每格 5%），确认无误后再点「确定缩放」才会真正压缩素材；缩放会保留原图，随时能还原。
+        </p>
       </div>
     </section>
   );

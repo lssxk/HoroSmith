@@ -8,6 +8,7 @@
  * 算法在 core/backgroundRemoval.ts，纯像素操作；本文件只负责画布和交互。
  */
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Check, Eraser, Loader2, RotateCcw, X } from "lucide-react";
 import {
   estimateBackgroundColor,
@@ -196,13 +197,21 @@ export function BackgroundRemovalDialog({
     }
   };
 
-  return (
-    <div className="modal-backdrop bg-removal-backdrop" role="presentation" onPointerDown={onClose}>
+  /**
+   * 修复（HoroSmith 2026-12-07，2.1.1，真机反馈）：
+   * 抠图对话框原先渲染在属性抽屉内部，而属性抽屉是 `position:fixed; z-index:92` 的层叠上下文，
+   * 对话框再高的 z-index 也出不了这一层，于是抽屉顶部的「横杠把手」（z-index:93）会盖在对话框上，
+   * 看起来像上一页的指示器卡在画面里。portal 到 body 后对话框独立成层，把手不会再穿出来。
+   * 遮罩也从 onPointerDown 改为 onClick —— 按下即卸载面板，随后的 click 会打到后面的控件。
+   */
+  return createPortal(
+    <div className="modal-backdrop bg-removal-backdrop" role="presentation" onClick={onClose}>
       <section
         className="modal bg-removal-panel"
         role="dialog"
         aria-modal="true"
         aria-label="抠除背景"
+        onClick={(event) => event.stopPropagation()}
         onPointerDown={(event) => event.stopPropagation()}
       >
         <header className="modal-header">
@@ -315,6 +324,7 @@ export function BackgroundRemovalDialog({
           </button>
         </footer>
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

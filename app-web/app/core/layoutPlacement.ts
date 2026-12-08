@@ -73,6 +73,12 @@ export function placementForResource(
 
 /**
  * 缩放后的目标尺寸：保持宽高比，夹在 1..2560 内（素材分辨率上限，避免一次误拖生成巨图）。
+ *
+ * 修复（HoroSmith 2026-12-07，2.1.1）：旧实现直接对入参 `Math.round(width)`。
+ * 素材元数据没量出来（`width/height` 为 `undefined`）或输入框传出边缘值时，
+ * `Math.round(NaN) = NaN` 会一路传进 `canvas.width = NaN`（浏览器把画布设成 0×0），
+ * `toBlob` 输出一张 0×0 的坏 PNG —— 真机表现就是「分辨率变成 0×0、变成纯色、画布上不显示」。
+ * 现在所有入参先过一遍有限性检查，非有限值按 1px 兜底，返回值保证是正整数。
  */
 export function scaledSize(
   width: number,
@@ -80,11 +86,15 @@ export function scaledSize(
   factor: number,
   limits: { min?: number; max?: number; maxPixels?: number } = {},
 ): { width: number; height: number } {
-  const min = limits.min ?? 1;
-  const max = limits.max ?? 2560;
+  const min = Math.max(1, limits.min ?? 1);
+  const max = Math.max(min, limits.max ?? 2560);
   const maxPixels = limits.maxPixels ?? 4096 * 4096;
-  const safeWidth = Math.max(1, Math.round(width));
-  const safeHeight = Math.max(1, Math.round(height));
+  const safeSide = (value: number): number => {
+    const numeric = Number(value);
+    return Number.isFinite(numeric) && numeric > 0 ? Math.max(min, Math.round(numeric)) : min;
+  };
+  const safeWidth = safeSide(width);
+  const safeHeight = safeSide(height);
   const ratio = Number.isFinite(factor) && factor > 0 ? factor : 1;
   let nextWidth = Math.max(min, Math.min(max, Math.round(safeWidth * ratio)));
   let nextHeight = Math.max(min, Math.min(max, Math.round(safeHeight * ratio)));
@@ -98,5 +108,9 @@ export function scaledSize(
     nextWidth = Math.max(min, Math.round(nextWidth * 0.9));
     nextHeight = Math.max(min, Math.round(nextHeight * 0.9));
   }
-  return { width: nextWidth, height: nextHeight };
+  // 兜底：任何一步算出非有限值都回落到最小边，绝不把 NaN/0 交给 canvas。
+  return {
+    width: Number.isFinite(nextWidth) && nextWidth >= min ? Math.round(nextWidth) : min,
+    height: Number.isFinite(nextHeight) && nextHeight >= min ? Math.round(nextHeight) : min,
+  };
 }

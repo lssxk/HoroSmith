@@ -18,6 +18,7 @@ import {
 import { parseDescription, serializeDescription } from "./description";
 import { parseManifest, serializeManifest } from "./xml";
 import { createLvglPreview, decodeLvglImage } from "./lvglImageDecoder";
+import { decodeRasterSize, isRasterImagePath } from "./imageImport";
 
 export const PROJECT_PREVIEW_DIRECTORY = "_preview";
 export const PROJECT_RESOURCES_DIRECTORY = "resources";
@@ -61,15 +62,15 @@ async function imageMetadata(
   blob: Blob,
   path: string,
 ): Promise<Pick<ProjectAsset, "width" | "height" | "imageMetadataLoaded" | "previewBlob"> & { previewUrl?: string }> {
-  if (/\.png$/i.test(path) && typeof createImageBitmap === "function") {
-    try {
-      const bitmap = await createImageBitmap(blob);
-      const metadata = { width: bitmap.width, height: bitmap.height, imageMetadataLoaded: true };
-      bitmap.close();
-      return metadata;
-    } catch {
-      return { imageMetadataLoaded: true };
-    }
+  /**
+   * 修复（HoroSmith 2026-12-08，2.1.1）：旧实现只给 `.png` 量尺寸，JPG / WebP / GIF / BMP
+   * 一律返回空对象 —— 真机导入 JPG 后属性面板显示「当前尺寸未知」、缩放报「像素尺寸未知」。
+   * 现在所有位图都量（PNG 是上游最快的路，其它格式走同一套 `decodeRasterSize`）。
+   * 量不出来也标记 `imageMetadataLoaded`，避免每次扫描资源目录都重试同一张坏图。
+   */
+  // 注意 `.rle` / `.bin` 交给下面的 LVGL 分支：它们也可能带 image/* 的 MIME。
+  if (isRasterImagePath(path) || (blob.type.startsWith("image/") && !/\.(rle|bin)$/i.test(path))) {
+    return { ...(await decodeRasterSize(blob) ?? {}), imageMetadataLoaded: true };
   }
 
   if (/\.(rle|bin)$/i.test(path)) {

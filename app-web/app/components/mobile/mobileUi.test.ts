@@ -10,6 +10,7 @@ import { MobileTopBar } from "./MobileTopBar";
 import { QuickAddSheet } from "./QuickAddSheet";
 import { MobileAssetLibrary } from "./MobileAssetLibrary";
 import { useEditorStore } from "../../store/editorStore";
+import { dialogManager } from "../../core/dialog";
 
 async function render(element: ReactElement): Promise<{ container: HTMLDivElement; root: ReturnType<typeof createRoot> }> {
   const container = document.createElement("div");
@@ -182,10 +183,149 @@ describe("手机端组件冒烟", () => {
     container.remove();
   });
 
+  it("点「数字时间」的小时后弹出属性菜单：默认不自动配素材、可开开关选颜色", async () => {
+    const { container, root } = await render(createElement(QuickAddSheet, {
+      open: true,
+      projectDirectory: null,
+      onClose: () => undefined,
+      onCreated: () => undefined,
+      onOpenFullList: () => undefined,
+    }));
+    await clickByText(container, ".mv-type-card", "数字时间");
+    await clickByText(container, ".mv-type-card", "小时");
+    await vi.waitFor(
+      () => {
+        expect(container.textContent).toContain("时间数字的属性");
+      },
+      { timeout: 2000 },
+    );
+    expect(container.textContent).toContain("自动配数字图");
+    // 默认关：真机反馈「不想被自动铺一套数字图」
+    expect(container.textContent).toContain("不生成素材");
+    expect(container.querySelector(".mv-option-color-row")).toBeNull();
+
+    // 打开开关后出现颜色选择
+    (container.querySelector(".mv-option-toggle") as HTMLButtonElement).click();
+    await vi.waitFor(
+      () => {
+        expect(container.querySelector(".mv-option-color-row")).not.toBeNull();
+      },
+      { timeout: 2000 },
+    );
+    expect(container.textContent).toContain("数字颜色");
+
+    // 关掉开关再添加：只建组件、不生成图集（等状态真的提交完再点添加）
+    (container.querySelector(".mv-option-toggle") as HTMLButtonElement).click();
+    await vi.waitFor(
+      () => {
+        expect(container.querySelector(".mv-option-color-row")).toBeNull();
+      },
+      { timeout: 2000 },
+    );
+    (container.querySelector(".mv-primary-btn") as HTMLButtonElement).click();
+    await vi.waitFor(
+      () => {
+        expect(
+          useEditorStore.getState().project.resources.some((resource) => resource.type === "DataItemImageNumber"),
+        ).toBe(true);
+      },
+      { timeout: 2000 },
+    );
+    const state = useEditorStore.getState();
+    expect(state.project.resources.some((resource) => resource.type === "ImageArray")).toBe(false);
+    const number = state.project.resources.find((resource) => resource.type === "DataItemImageNumber");
+    expect(number?.attrs.source).toBe("timeHour");
+    expect(number?.attrs.ref).toBeUndefined();
+    root.unmount();
+    container.remove();
+  });
+
+  it("添加页新增「日期」「指针」二级列表（星期 / 年 / 月 / 日、时针 / 分针 / 秒针）", async () => {
+    const { container, root } = await render(createElement(QuickAddSheet, {
+      open: true,
+      projectDirectory: null,
+      onClose: () => undefined,
+      onCreated: () => undefined,
+      onOpenFullList: () => undefined,
+    }));
+    expect(container.textContent).toContain("日期");
+    expect(container.textContent).toContain("指针");
+
+    await clickByText(container, ".mv-type-card", "日期");
+    await vi.waitFor(() => expect(container.textContent).toContain("添加日期组件"), { timeout: 2000 });
+    const dateLabels = [...container.querySelectorAll(".mv-type-card strong")].map((node) => node.textContent);
+    expect(dateLabels).toEqual(["星期", "年", "月", "日"]);
+
+    await clickByText(container, "button", "返回上一页");
+    await clickByText(container, ".mv-type-card", "指针");
+    await vi.waitFor(() => expect(container.textContent).toContain("添加指针组件"), { timeout: 2000 });
+    const pointerLabels = [...container.querySelectorAll(".mv-type-card strong")].map((node) => node.textContent);
+    expect(pointerLabels).toEqual(["时针", "分针", "秒针"]);
+    root.unmount();
+    container.remove();
+  });
+
+  it("点日期里的「星期」建出带 dateWeekStringShortCN 数据源的文字组件", async () => {
+    const { container, root } = await render(createElement(QuickAddSheet, {
+      open: true,
+      projectDirectory: null,
+      onClose: () => undefined,
+      onCreated: () => undefined,
+      onOpenFullList: () => undefined,
+    }));
+    await clickByText(container, ".mv-type-card", "日期");
+    await clickByText(container, ".mv-type-card", "星期");
+    await vi.waitFor(
+      () => {
+        expect(
+          useEditorStore.getState().project.resources.some((resource) => resource.type === "DataItemText"),
+        ).toBe(true);
+      },
+      { timeout: 2000 },
+    );
+    const text = useEditorStore.getState().project.resources.find((resource) => resource.type === "DataItemText");
+    expect(text?.children[0]?.attrs.source).toBe("dateWeekStringShortCN");
+    root.unmount();
+    container.remove();
+  });
+
+  it("素材页：单击打开属性、长按删除；不再直接放到画布", async () => {
+    useEditorStore.getState().addAsset({
+      path: "art/logo.png",
+      blob: new Blob(["x"], { type: "image/png" }),
+      url: "blob:logo",
+    });
+    const onOpenAsset = vi.fn();
+    const { container, root } = await render(createElement(MobileAssetLibrary, {
+      projectDirectory: null,
+      onOpenAsset,
+    }));
+    expect(container.textContent).toContain("点一下打开属性；长按删除");
+    const tile = container.querySelector(".mv-asset-tile") as HTMLButtonElement;
+    expect(tile).toBeTruthy();
+
+    // 单击：打开属性页，不建资源
+    tile.click();
+    expect(onOpenAsset).toHaveBeenCalledWith("art/logo.png");
+    expect(useEditorStore.getState().project.resources.some((resource) => resource.type === "Image")).toBe(false);
+
+    // 长按：弹删除确认（长按只监听 pointerdown，计时器到点后进入删除流程）
+    const confirm = vi.spyOn(dialogManager, "confirm").mockResolvedValue(false);
+    vi.useFakeTimers();
+    tile.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10, clientY: 10 }));
+    await vi.advanceTimersByTimeAsync(600);
+    vi.useRealTimers();
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalled(), { timeout: 2000 });
+    expect(confirm.mock.calls[0]?.[0]).toMatchObject({ title: "删除素材" });
+    confirm.mockRestore();
+    root.unmount();
+    container.remove();
+  });
+
   it("素材页空态提示导入", async () => {
     const { container, root } = await render(createElement(MobileAssetLibrary, {
       projectDirectory: null,
-      onUseAsset: () => undefined,
+      onOpenAsset: () => undefined,
     }));
     expect(container.textContent).toContain("从手机导入图片");
     expect(container.textContent).toContain("还没有素材");

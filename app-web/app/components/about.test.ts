@@ -41,13 +41,14 @@ describe("关于页", () => {
     expect(text).toContain("MIT");
     expect(text).toContain("本软件开源仓库");
     expect(text).toContain("https://github.com/lssxk/HoroSmith");
-    expect(text).toContain("v2.1.0");
+    expect(text).toContain("v2.1.1");
     expect(text).not.toContain("<开源仓库地址待填写>");
     expect(text).toContain("开发者：lssxk");
     expect(text).toContain("Copyright (C) 2026 lssxk");
     // 合规修复（dev.14）：应用信息补包名 / versionCode / minSdk（ui-design §6.2）
     expect(text).toContain("包名 com.horosmith.app");
-    expect(text).toContain("versionCode 210");
+    // 2.1.1 修复版：versionCode 212 → 213（versionName 仍是 2.1.1）
+    expect(text).toContain("versionCode 213");
     expect(text).toContain("minSdk 26");
     expect(text).toContain("致谢");
     // 合规修复（dev.14）：第三方版权行必须显示在组件卡片上（MIT/ISC 声明义务）

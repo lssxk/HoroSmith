@@ -28,9 +28,13 @@ import {
 import { compileWatchfaceSmart } from "../../core/compiler/workerClient";
 import { verifyWatchfaceBin } from "../../core/compiler/verify";
 import { writeResourceBin } from "../../core/compiler/storage";
+import { persistProjectAssets } from "../../core/fs/assetSync";
+import { exportFileNameOf } from "../../core/exportName";
 import { createId, getDeviceDefinition, type Diagnostic } from "../../core/model";
 import { validateProject } from "../../core/validation";
 import { repairProject } from "../../core/projectRepair";
+import { pruneUnreachableResources } from "../../core/resourceReachability";
+import { deleteResourceFile, saveProjectDirectory } from "../../core/projectIO";
 import { applyThemePreviews, generateThemePreviews, PREVIEW_MAX_SIDE, type ThemePreviewImage } from "../previewImages";
 import { solidColorPng } from "../../core/previewFallback";
 import {
@@ -208,7 +212,7 @@ export function BuildBinDialog({ open, directory, diagnostics, onClose }: BuildB
    */
   const exportToDocument = useCallback(async (bytes: Uint8Array): Promise<boolean> => {
     try {
-      const saved = await saveFileToDevice(bytes, "resource.bin", "application/octet-stream", {
+      const saved = await saveFileToDevice(bytes, exportFileNameOf(useEditorStore.getState().project), "application/octet-stream", {
         onProgress: (ratio) => setExportProgress(ratio),
       });
       if (!saved) return false;
@@ -246,7 +250,7 @@ export function BuildBinDialog({ open, directory, diagnostics, onClose }: BuildB
       setExportNote("宿主桥未连上：改用系统「下载」通道保存（仍在尝试写下载目录）…");
     }
     try {
-      const outcome = await exportBytesToDownloads(bytes, "resource.bin", {
+      const outcome = await exportBytesToDownloads(bytes, exportFileNameOf(useEditorStore.getState().project), {
         onProgress: (ratio) => setExportProgress(ratio),
       });
       setExportedPath(outcome.path);
@@ -310,6 +314,34 @@ export function BuildBinDialog({ open, directory, diagnostics, onClose }: BuildB
             project: current,
             contentRevision: state.contentRevision + 1,
           }));
+        }
+        // 新增（2.1.1）：壁纸裁切改的是素材字节（manifest 里没有尺寸字段），
+        // 必须立刻写回工程目录，否则下次打开还是方形旧图。
+        // 修复（2.1.1）：JPG/WebP 素材转成 PNG 后同样要落盘，否则下次打开又拿到旧 JPG。
+        if (repaired.changedAssets && repaired.changedAssets.length > 0) {
+          try {
+            await persistProjectAssets(repaired.changedAssets);
+          } catch (error) {
+            console.warn("修复后的素材写回工程目录失败：", error);
+          }
+        }
+        // 修复（2.1.1）：转码后作废的旧素材文件（`.jpg` 等）从工程目录里删掉，
+        // 避免重新打开时素材库里同时出现两份。
+        // 顺序很重要：**先把新 manifest 写盘**（内部 src 已指向 .png），写成功才删旧文件 ——
+        // 否则中途失败会让磁盘上的 manifest 指向一个已经被删掉的 .jpg。
+        if (repaired.removedAssetPaths && repaired.removedAssetPaths.length > 0 && directory) {
+          try {
+            await saveProjectDirectory(directory, current);
+            for (const removedPath of repaired.removedAssetPaths) {
+              try {
+                await deleteResourceFile(directory, removedPath);
+              } catch (error) {
+                console.warn(`旧素材 ${removedPath} 删除失败（不影响导出）：`, error);
+              }
+            }
+          } catch (error) {
+            console.warn("新 manifest 写盘失败，保留旧素材文件：", error);
+          }
         }
       } catch (error) {
         console.warn("自动修复跳过：", error);
@@ -383,8 +415,21 @@ export function BuildBinDialog({ open, directory, diagnostics, onClose }: BuildB
       // ③ 编译
       updateStep("compile", "active");
       setHeadline("正在编译 resource.bin…");
+      // 新增（HoroSmith 2026-12-07，2.1.1 修订）：没放到画布上的资源不参与编译。
+      // 以前工程里的所有 Image / ImageArray / File 都会编码进 bin —— 用户删掉画布上的图、
+      // 或者在素材页试过没摆上去的图，全都占着包体和手表内存。这里只按引用可达性收口，
+      // 不改工程本身（用户的素材与资源都还在，随时可以再放回画布）。
+      const prunedInput = pruneUnreachableResources(current);
+      if (prunedInput.removed.length > 0) {
+        const names = prunedInput.removed.slice(0, 6).join("、");
+        const more = prunedInput.removed.length > 6 ? ` 等 ${prunedInput.removed.length} 个` : "";
+        setRepairFixes((previous) => [
+          ...previous,
+          `已跳过 ${prunedInput.removed.length} 个没有放到画布上的资源（${names}${more}），不会打进 bin`,
+        ]);
+      }
       const compiled = await compileWatchfaceSmart(
-        createCompileInput(current),
+        createCompileInput(prunedInput.project),
         { device: getDeviceDefinition(current.device) },
         (progress) => {
           if (progress.stage === "prepare") return;
@@ -534,7 +579,7 @@ export function BuildBinDialog({ open, directory, diagnostics, onClose }: BuildB
         <header className="build-head">
           <div>
             <strong>{headline}</strong>
-            <span>{running ? `已用 ${(elapsedMs / 1000).toFixed(1)} 秒` : "resource.bin"}</span>
+            <span>{running ? `已用 ${(elapsedMs / 1000).toFixed(1)} 秒` : exportFileNameOf(project)}</span>
           </div>
           {running ? <Loader2 size={18} className="spin" /> : phase === "success" ? <CheckCircle2 size={18} /> : phase === "error" ? <AlertTriangle size={18} /> : <CircleDashed size={18} />}
         </header>

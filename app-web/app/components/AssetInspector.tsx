@@ -39,6 +39,7 @@ import {
 } from "../editor/manifestEditorSchema";
 import { useEditorStore, type Selection } from "../store/editorStore";
 import { dialogManager } from "../core/dialog";
+import { toast } from "../core/fs/hostBridge";
 import {
   deleteResourceFile,
   writeResourceTextFile,
@@ -287,6 +288,7 @@ export const AssetInspector = memo(function AssetInspector({
   const updateAssetContent = useEditorStore((state) => state.updateAssetContent);
   const addAsset = useEditorStore((state) => state.addAsset);
   const setSelection = useEditorStore((state) => state.setSelection);
+  const addResourceToCanvas = useEditorStore((state) => state.addResourceToCanvas);
 
   const [convertingFormat, setConvertingFormat] = useState<"rle" | "bin" | null>(null);
   const [conversionResult, setConversionResult] = useState<LvglImageConversionResult | null>(null);
@@ -524,6 +526,30 @@ export const AssetInspector = memo(function AssetInspector({
       <AssetReferences references={references} />
 
       <div className="inspector-body">
+        {/* 新增（HoroSmith 2026-12-07，2.1.1）：手机素材页单击素材改为打开属性页，
+            所以「放到画布」必须在这里有入口，不能再依赖单击动作。 */}
+        {isImg ? (
+          <InspectorCard title="放到画布上" icon={<Layers size={15} className="card-icon" />}>
+            <p className="asset-convert-hint">
+              会把这张图新建为一个「图片」组件，并按真实像素居中放到当前样式里；之后可在画布上拖动、用属性面板缩放。
+            </p>
+            <button
+              type="button"
+              className="mv-primary-btn"
+              onClick={() => {
+                try {
+                  addResourceToCanvas("Image", { src: assetPath });
+                  toast("已添加到画布中心，可拖动或缩放");
+                } catch (error) {
+                  toast(error instanceof Error ? error.message : "添加失败");
+                }
+              }}
+            >
+              <Layers size={16} />放到画布中心
+            </button>
+          </InspectorCard>
+        ) : null}
+
         {/* 1. 内容预览区（切图 / 代码 / 十六进制转储） */}
         {isImg ? (
           <InspectorCard
@@ -552,7 +578,10 @@ export const AssetInspector = memo(function AssetInspector({
               </button>
             }
           >
-            <div className="asset-inspector-preview-box">
+            {/* 修改（HoroSmith 2026-12-07，2.1.1 修订，真机反馈）：切到「实际尺寸」时后面会多出一层。
+                根因是预览盒的棋盘格背景 + 悬浮尺寸标签在 1:1 模式下仍然画着，图片本身又超出盒子，
+                看起来就像图片后面还压着一层。实际尺寸模式改成单层纯色底，并隐藏悬浮标签。 */}
+            <div className={`asset-inspector-preview-box${actualSizeView ? " is-actual-size" : ""}`}>
               <div className={`asset-inspector-preview-inner${actualSizeView ? " is-actual-size" : ""}`}>
                 <img
                   src={asset.url}
@@ -567,7 +596,7 @@ export const AssetInspector = memo(function AssetInspector({
                 />
               </div>
 
-              {dimensionsStr ? (
+              {dimensionsStr && !actualSizeView ? (
                 <div className="asset-preview-overlay-info">
                   <span className="asset-overlay-tag">{dimensionsStr} px</span>
                   {aspectRatioStr ? <span className="asset-overlay-tag">{aspectRatioStr}</span> : null}

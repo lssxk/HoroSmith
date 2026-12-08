@@ -76,6 +76,22 @@ export function mergePendingAssets(
   let changed = false;
   const merged: Record<string, ProjectAsset> = { ...diskAssets };
   for (const [path, asset] of Object.entries(memoryAssets)) {
+    /**
+     * 修改（HoroSmith 2026-12-07，2.1.1）：即使不在写入中，也要把「缩放前的原始素材」
+     * 从内存带到磁盘版本上。否则切后台/离开页面再回来，磁盘扫描会覆盖内存素材表，
+     * 原始字节丢失 —— 属性面板的「还原原始尺寸」就消失了（真机反馈「放大也不能还原」）。
+     */
+    if (asset.originalBlob && merged[path] && merged[path] !== asset) {
+      const diskAsset = merged[path];
+      if (diskAsset.originalBlob === asset.originalBlob) continue;
+      merged[path] = {
+        ...diskAsset,
+        originalBlob: asset.originalBlob,
+        originalWidth: asset.originalWidth ?? diskAsset.originalWidth,
+        originalHeight: asset.originalHeight ?? diskAsset.originalHeight,
+      };
+      changed = true;
+    }
     if (!isAssetWritePending(path)) continue;
     if (merged[path] === asset) continue;
     const stale = merged[path];

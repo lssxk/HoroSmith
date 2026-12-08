@@ -152,6 +152,40 @@ function checkImageBlock(check: ImageBlockCheck, bytes: Uint8Array): void {
   }
 }
 
+/** 样式缩略图边长（与 `components/previewImages.tsx` 的 PREVIEW_MAX_SIDE 同一口径；引擎层不引 UI）。 */
+const PREVIEW_SIDE = 326;
+
+/**
+ * 新增（HoroSmith 2026-12-07，2.1.1 修订）：图片尺寸 / 解压内存必须落在画布范围内。
+ *
+ * 真机致命现场：单张 1536×1152 的图（RGBA32 解压 7 MB）装上去 → 手表内存不够，
+ * 表现为无限重启 / 报「系统错误」→ 恢复出厂（用户实测 resource (14).bin）。
+ * 导出前的裁切修复（projectRepair）会把它裁到画布可见区域，这里是最后一道闸：
+ * 任何比画布大的图像块都不许出包。
+ */
+function checkImageFitsCanvas(
+  defects: BinDefect[],
+  bytes: Uint8Array,
+  offset: number,
+  length: number,
+  label: string,
+  device: DeviceDefinition,
+): void {
+  if (length < 12 || offset + length > bytes.length) return;
+  const width = readUint16(bytes, offset + 4);
+  const height = readUint16(bytes, offset + 6);
+  const canvasWidth = device.display.width;
+  const canvasHeight = device.display.height;
+  if (width <= canvasWidth && height <= canvasHeight) return;
+  defect(
+    defects,
+    "image-exceeds-canvas",
+    `${label} ${width}×${height} 超出画布 ${canvasWidth}×${canvasHeight}：解压内存会超出设备上限（真机会无限重启/恢复出厂）。`
+    + `请把这张图/图集换成不超过画布的尺寸（图片放到画布上后会自动裁切，图集需要重新生成）`,
+    offset,
+  );
+}
+
 /** 校验图集块（12B 头 + 帧长表 + 每帧包装头 + 压缩流）。 */
 function checkImageArrayBlock(defects: BinDefect[], bytes: Uint8Array, offset: number, length: number, label: string): void {
   if (length < 16 || offset + length > bytes.length) {
@@ -262,8 +296,10 @@ export function verifyWatchfaceBin(bytes: Uint8Array, device: DeviceDefinition):
         blocks.push({ offset: descriptor.offset, length: descriptor.length, label });
         if (descriptor.type === 2) {
           checkImageBlock({ defects, offset: descriptor.offset, length: descriptor.length, label }, bytes);
+          checkImageFitsCanvas(defects, bytes, descriptor.offset, descriptor.length, label, device);
         } else if (descriptor.type === 3) {
           checkImageArrayBlock(defects, bytes, descriptor.offset, descriptor.length, label);
+          checkImageFitsCanvas(defects, bytes, descriptor.offset, descriptor.length, label, device);
         }
       }
     }
@@ -289,6 +325,13 @@ export function verifyWatchfaceBin(bytes: Uint8Array, device: DeviceDefinition):
   if (normalFaces.length > 0 && inspected.previewOffset === 0) {
     defect(defects, "preview-missing", "normal 面没有预览块（文件头 +0x20 = 0，手表会沿用上一张表的缩略图）", 0x20);
   }
+  // 新增（HoroSmith 2026-12-07，2.1.1 修订）：样式预览必须是 326×326 indexed8 缩略图。
+  // 用户把背景大图设成预览图时，产物里的预览块会变成 1536×1152 / 807 KB —— 手表轮盘
+  // 加载它同样要占内存，这正是 resource (14).bin 6 MB 的大部分来源。
+  const previewSide = Math.min(
+    Math.min(device.display.width, device.display.height),
+    PREVIEW_SIDE,
+  );
   if (inspected.previewOffset !== 0) {
     if (inspected.previewOffset + 12 > bytes.length) {
       defect(defects, "preview-out-of-range", "预览指针越界", 0x20);
@@ -298,6 +341,19 @@ export function verifyWatchfaceBin(bytes: Uint8Array, device: DeviceDefinition):
         { defects, offset: inspected.previewOffset, length: previewLength + 12, label: "预览块" },
         bytes,
       );
+      const previewWidth = readUint16(bytes, inspected.previewOffset + 4);
+      const previewHeight = readUint16(bytes, inspected.previewOffset + 6);
+      if (bytes[inspected.previewOffset] !== 0x10) {
+        defect(defects, "preview-format", `预览块格式 0x${bytes[inspected.previewOffset].toString(16)} 不是 indexed8(0x10)`, inspected.previewOffset);
+      }
+      if (previewWidth !== previewSide || previewHeight !== previewSide) {
+        defect(
+          defects,
+          "preview-size",
+          `预览块 ${previewWidth}×${previewHeight} ≠ ${previewSide}×${previewSide}（真实样本一律是这个尺寸）`,
+          inspected.previewOffset,
+        );
+      }
     }
   }
   for (const [faceIndex, face] of inspected.faces.entries()) {
@@ -311,6 +367,20 @@ export function verifyWatchfaceBin(bytes: Uint8Array, device: DeviceDefinition):
         { defects, offset: face.previewOffset, length: previewLength + 12, label: `面 ${faceIndex} 预览块` },
         bytes,
       );
+      // 新增（2.1.1 修订）：每面的预览块也必须是 lib 尺寸的 indexed8，否则同样是「轮盘缩略图异常」。
+      const facePreviewWidth = readUint16(bytes, face.previewOffset + 4);
+      const facePreviewHeight = readUint16(bytes, face.previewOffset + 6);
+      if (bytes[face.previewOffset] !== 0x10) {
+        defect(defects, "face-preview-format", `面 ${faceIndex} 预览块不是 indexed8(0x10)`, face.previewOffset);
+      }
+      if (facePreviewWidth !== previewSide || facePreviewHeight !== previewSide) {
+        defect(
+          defects,
+          "face-preview-size",
+          `面 ${faceIndex} 预览块 ${facePreviewWidth}×${facePreviewHeight} ≠ ${previewSide}×${previewSide}`,
+          face.previewOffset,
+        );
+      }
     }
   }
   return defects;

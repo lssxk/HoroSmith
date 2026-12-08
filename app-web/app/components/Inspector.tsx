@@ -5,7 +5,7 @@
  */
 
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Box, ChevronDown, FileText, GripVertical, Layers, Palette, Pencil, Plus, Settings, Sliders, Sparkles, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, Box, ChevronDown, FileText, GripVertical, ImagePlus, Layers, Palette, Pencil, Plus, Settings, Sliders, Sparkles, X } from "lucide-react";
 import {
   DEVICE_PROFILES,
   getDeviceDefinition,
@@ -45,12 +45,14 @@ import { ResourceRenderer } from "./ResourceRenderer";
 import { layoutAnchorTransform } from "./CanvasStage";
 import { setDragGhost } from "../core/dragGhost";
 import { dialogManager } from "../core/dialog";
+import { exportFileNameOf } from "../core/exportName";
 import { AppIcon } from "./AppIcon";
 import { findResourceReferences, type ResourceReference } from "../editor/resourceReferences";
 import { AssetInspector } from "./AssetInspector";
 import { ResourceScaler } from "./ResourceScaler";
 import { TextStylePanel } from "./TextStylePanel";
 import { ComponentAssetsCard } from "./ComponentAssetsCard";
+import { WidgetImageDialog } from "./dialogs/WidgetImageDialog";
 import { ImageSourcePicker } from "./ImageSourcePicker";
 import { useIsMobile } from "../hooks/useIsMobile";
 
@@ -625,9 +627,11 @@ function Fields({
 function ChildEditor({
   resource,
   childDefinition,
+  projectDirectory,
 }: {
   resource: WatchfaceResource;
   childDefinition: ChildDefinition;
+  projectDirectory: FileSystemDirectoryHandle | null;
 }) {
   const project = useEditorStore((state) => state.project);
   const navigateTo = useEditorStore((state) => state.navigateTo);
@@ -637,7 +641,10 @@ function ChildEditor({
   const reorderChild = useEditorStore((state) => state.reorderChild);
   const [draggedChildId, setDraggedChildId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: string; position: "before" | "after" } | null>(null);
+  // 新增（HoroSmith 2026-12-07，2.1.1 修订，用户要求）：组合组件（Widget）需要「添加图片」入口。
+  const [imageDialogOpen, setImageDialogOpen] = useState(false);
   const childTag = childDefinition.tag;
+  const isWidget = resource.type === "Widget";
 
   const blankChild = (): Attributes => {
     if (childTag === "Image") return { src: "" };
@@ -741,6 +748,18 @@ function ChildEditor({
       badge={<span className="child-count-pill">{resource.children.length}</span>}
       headerExtra={
         <div className="child-quick-add-group" onClick={(e) => e.stopPropagation()}>
+          {isWidget ? (
+            <button
+              type="button"
+              className="child-image-add-btn"
+              disabled={!isDeviceResourceEditable(project.device, resource.type)}
+              onClick={() => setImageDialogOpen(true)}
+              title="选一张图，自动建图片资源并加进这个组合"
+            >
+              <ImagePlus size={13} />
+              <span>添加图片</span>
+            </button>
+          ) : null}
           <div className="child-segmented-add">
             <button
               type="button"
@@ -828,6 +847,18 @@ function ChildEditor({
             );
           })}
           <div className="child-list-footer">
+            {isWidget ? (
+              <button
+                type="button"
+                className="child-footer-add-btn is-image"
+                disabled={!isDeviceResourceEditable(project.device, resource.type)}
+                onClick={() => setImageDialogOpen(true)}
+                title="选一张图，自动建图片资源并加进这个组合"
+              >
+                <ImagePlus size={13} />
+                <span>添加图片</span>
+              </button>
+            ) : null}
             <button
               type="button"
               className="child-footer-add-btn"
@@ -850,6 +881,14 @@ function ChildEditor({
           </div>
         </>
       )}
+      {isWidget ? (
+        <WidgetImageDialog
+          open={imageDialogOpen}
+          widget={resource}
+          projectDirectory={projectDirectory}
+          onClose={() => setImageDialogOpen(false)}
+        />
+      ) : null}
     </InspectorCard>
   );
 }
@@ -1316,6 +1355,30 @@ export function Inspector({ projectDirectory }: InspectorProps = {}) {
                   onChange={(value) => updateDescription(field.key, value)}
                 />
               ))}
+
+              {/* 新增（HoroSmith 2026-12-07，2.1.1，真机反馈）：
+                  每块表盘导出的文件都叫 resource.bin，下载目录里分不清谁是谁。
+                  这里允许自定义导出文件名（存在 description.xml 的 exportFileName，跟工程一起保存）。 */}
+              <div className="field-row export-name-field">
+                <label className="field-row-label" htmlFor="export-file-name">
+                  <span className="field-label-text">导出文件名</span>
+                </label>
+                <div className="field-row-control">
+                  <input
+                    id="export-file-name"
+                    type="text"
+                    inputMode="text"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="resource.bin"
+                    value={project.description.exportFileName ?? ""}
+                    onChange={(event) => updateDescription("exportFileName", event.target.value)}
+                  />
+                  <small className="export-name-hint">
+                    实际导出为 <strong>{exportFileNameOf(project)}</strong>（不填就是 resource.bin；自动补 .bin，非法字符会替换成下划线）
+                  </small>
+                </div>
+              </div>
             </div>
           </InspectorCard>
 
@@ -1587,7 +1650,9 @@ export function Inspector({ projectDirectory }: InspectorProps = {}) {
           <ComponentAssetsCard resource={resource} projectDirectory={projectDirectory ?? null} />
         ) : null}
 
-        {isTextResource ? <TextStylePanel resource={resource} onChange={changeResource} /> : null}
+        {isTextResource ? (
+          <TextStylePanel resource={resource} onChange={changeResource} projectDirectory={projectDirectory ?? null} />
+        ) : null}
 
         <ResourceScaler resource={resource} />
 
@@ -1621,7 +1686,9 @@ export function Inspector({ projectDirectory }: InspectorProps = {}) {
           </InspectorCard>
         ) : null}
 
-        {definition.child ? <ChildEditor resource={resource} childDefinition={definition.child} /> : null}
+        {definition.child ? (
+          <ChildEditor resource={resource} childDefinition={definition.child} projectDirectory={projectDirectory ?? null} />
+        ) : null}
 
         <section className="inspector-danger-card">
           <button

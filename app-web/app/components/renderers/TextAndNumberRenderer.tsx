@@ -13,7 +13,8 @@ import {
   centeredImageNumberLayout,
   formatImageNumber,
 } from "../../core/preview";
-import { refName, type WatchfacePreviewContext, type WatchfaceProject, type WatchfaceResource } from "../../core/model";
+import { getResourceName, refName, type WatchfacePreviewContext, type WatchfaceProject, type WatchfaceResource } from "../../core/model";
+import { customFontFamilyForResource } from "../../core/customFonts";
 import {
   ArrayFrame,
   Bitmap,
@@ -110,8 +111,11 @@ function textWeight(value: string | undefined): CSSProperties["fontWeight"] {
  * 用内置字体渲染；App 只做近似预览。因为《MiSans 字体知识产权许可协议》禁止再分发字体本体，
  * 且与 GPL-3.0 §7 冲突，本项目不再随包携带 MiSans，预览统一用随包的 Noto Sans（OFL-1.1）。
  */
-function getFontFamily(fontId?: string): string {
+function getFontFamily(fontId: string | undefined, resourceName?: string): string {
   void fontId; // 预览字体不再随 fontId 分支，保留入参只为与调用点/格式说明对齐
+  // 新增（HoroSmith 2026-12-07，2.1.1 修订）：用户导入的自定义字体（customFonts.ts）按资源名生效。
+  const custom = resourceName ? customFontFamilyForResource(resourceName) : undefined;
+  if (custom) return `'${custom}', 'Noto Sans', notosans, sans-serif`;
   return "'Noto Sans', notosans, sans-serif";
 }
 
@@ -203,7 +207,7 @@ export function TextView({
     fontSize: `${fontSize}px`,
     fontWeight: textWeight(resource.attrs.fontWeight),
     letterSpacing: `${numberAttr(resource, "letterSpace")}px`,
-    fontFamily: getFontFamily(resource.attrs.fontId),
+    fontFamily: getFontFamily(resource.attrs.fontId, getResourceName(resource)),
     fontVariantNumeric: "proportional-nums",
   };
 

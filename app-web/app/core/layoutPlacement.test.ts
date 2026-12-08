@@ -66,4 +66,17 @@ describe("scaledSize 缩放尺寸", () => {
     expect(scaledSize(80, 40, Number.NaN)).toEqual({ width: 80, height: 40 });
     expect(scaledSize(80, 40, 0)).toEqual({ width: 80, height: 40 });
   });
+
+  it("尺寸本身是 NaN / 0 时给出正整数，绝不把 0×0 交给 canvas", () => {
+    // 真机反馈「缩小时分辨率变成 0×0、变成纯色、画布上不显示」：
+    // 素材元数据没量出来时 width/height 是 undefined/NaN，旧实现会一路传成 canvas 0×0。
+    expect(scaledSize(Number.NaN, Number.NaN, 0.5)).toEqual({ width: 1, height: 1 });
+    expect(scaledSize(0, 0, 2)).toEqual({ width: 2, height: 2 });
+    expect(scaledSize(undefined as unknown as number, 40, 0.5)).toEqual({ width: 1, height: 20 });
+    expect(scaledSize(80, 40, Infinity)).toEqual({ width: 80, height: 40 });
+    const result = scaledSize(Number.NaN, 100, 0.3);
+    expect(Number.isFinite(result.width) && Number.isFinite(result.height)).toBe(true);
+    expect(result.width).toBeGreaterThanOrEqual(1);
+    expect(result.height).toBeGreaterThanOrEqual(1);
+  });
 });

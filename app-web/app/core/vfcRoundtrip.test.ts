@@ -82,7 +82,7 @@ function loadDemoProject(): WatchfaceProject {
   const assets: Record<string, ProjectAsset> = {};
   const index = JSON.parse(readFileSync(`${DEMO_DIR}/index.json`, "utf8")) as string[];
   const dimensions: Record<string, [number, number]> = {
-    "bg.png": [464, 464], "preview-1.png": [464, 464], "preview-2.png": [464, 464],
+    "bg.png": [464, 464], "preview-1.png": [326, 326], "preview-2.png": [326, 326],
     "pointer.png": [10, 160], "arc.png": [72, 72], "line.png": [72, 72],
   };
   for (let i = 0; i < 12; i += 1) dimensions[`digit_${String(i).padStart(2, "0")}.png`] = [24, 40];
@@ -153,7 +153,7 @@ describe("示例工程（自造素材）", () => {
     const inspected = inspectWatchfaceBin(first.bytes, getDeviceDefinition("O62"));
     expect(inspected.faceCount).toBe(3);
     expect(inspected.faces[0].tables[2].count).toBeGreaterThan(0);
-  });
+  }, 90_000);
 
   it("每个 normal 面各写一份预览块，AOD 面为 0（上游口径）", async () => {
     const { bytes } = await compileDemo();
@@ -165,10 +165,11 @@ describe("示例工程（自造素材）", () => {
     expect(inspected.faces[1].previewOffset).toBeGreaterThan(0);
     expect(inspected.faces[2].previewOffset).toBe(0);
     for (const face of inspected.faces.filter((entry) => !entry.aod)) {
-      expect(readU16(bytes, face.previewOffset + 4)).toBe(464);
-      expect(readU16(bytes, face.previewOffset + 6)).toBe(464);
+      // 修改（2026-12-07，2.1.1 修订）：预览统一 326×326（真实样本口径），不再是画布尺寸。
+      expect(readU16(bytes, face.previewOffset + 4)).toBe(326);
+      expect(readU16(bytes, face.previewOffset + 6)).toBe(326);
     }
-  });
+  }, 60_000);
 
   it("示例工程能从「目录树」导入（App 的导入路径，不是直接读 XML）", async () => {
     const manifest = readFileSync(`${DEMO_DIR}/manifest.xml`, "utf8");

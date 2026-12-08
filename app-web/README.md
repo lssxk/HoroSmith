@@ -40,8 +40,9 @@ npm run build      # dist/ → 复制进 android-host/src/main/assets/app/
 
 ## 造盘闭环（2.0.0-dev.2）
 
-> 当前版本 **2.1.0**（versionCode 210）：动效与 UI 打磨（动效 token、浮层进场、底部导航滑动指示块、
-> 按下反馈、暖橙选中框、两处对比度修复），详见 `docs/HANDOFF.md` 的 2.1.0 章节。
+> 当前版本 **2.1.1**（versionCode 213，含「导入 JPG 后读不出尺寸」修复）：真机反馈 15 项（导出体积/写坏表、组合图片入口、自定义字体、视频动图、免责声明、返回二次确认、辅助线遮挡、缩放 ±5% 等）（素材缩放 0×0/放大还原、素材页单击改属性·长按删除、
+> 添加时间属性菜单、壁纸按可视区域裁切、下拉菜单出屏、元素长按排序、TTF/抠图浮层层级、导出文件名、开始页居中）
+> 并新增日期与指针组件，详见 `docs/HANDOFF.md` 的 2.1.1 章节。
 >
 > 2.0.0-dev.25：数字图集帧序映射（`core/digitAtlas.ts` + `components/DigitAtlasMapping.tsx`）、
 > TTF/OTF → 数字图集（`core/fontAtlas.ts` + `components/dialogs/FontAtlasDialog.tsx`）、

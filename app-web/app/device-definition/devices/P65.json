@@ -343,8 +343,8 @@
             "imageValuesParameterDefault": 1000,
             "imageValuesParameterMode": "attribute",
             "progressParameterDefault": 1000,
-            "indexed8Dithering": "floyd-steinberg",
-            "imageArrayIndexed8Dithering": "floyd-steinberg"
+            "indexed8Dithering": "nearest",
+            "imageArrayIndexed8Dithering": "nearest"
         }
     },
     "dataSources": {

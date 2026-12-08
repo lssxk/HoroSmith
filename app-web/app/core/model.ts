@@ -59,6 +59,17 @@ export interface ProjectAsset {
   height?: number;
   imageMetadataLoaded?: boolean;
   previewBlob?: Blob;
+  /**
+   * 新增（HoroSmith 2026-12-07，2.1.1）：缩放前的原始素材。
+   *
+   * 图片尺寸 = 素材像素尺寸，缩小就是真的丢像素；旧实现每次都从「当前已缩小的图」再采样，
+   * 于是缩小后再放大只能放大一张糊图（真机反馈「放大不能还原、变成纯色」）。
+   * 现在第一次缩放时把原始字节/原始尺寸留在内存里，之后每次都从原始图重采样，
+   * 缩放到原始尺寸以内都能无损还原；`originalBlob` 只在当前会话有效（不写进工程目录）。
+   */
+  originalBlob?: Blob;
+  originalWidth?: number;
+  originalHeight?: number;
 }
 
 export function isImageAsset(asset: ProjectAsset): boolean {

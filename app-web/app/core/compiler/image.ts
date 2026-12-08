@@ -51,10 +51,184 @@ function encodePaletteBytes(palette: ReturnType<typeof buildPaletteSync>): { byt
   return { bytes, indexes };
 }
 
+/**
+ * 新增（HoroSmith 2026-12-07，2.1.1 修订）：自己的快速调色板量化。
+ *
+ * 背景：`image-q` 的 `buildPaletteSync` 在手机上单张图就要 4 秒左右（与图大小无关的固定开销），
+ * 一张 464 表盘的完整导出能拖到 70 秒 —— 用户感知就是「导出卡死」。
+ * 表盘图绝大多数是扁平图形（本仓库示例：背景 119 色、数字 3 色），本来根本不需要通用量化器。
+ *
+ * 口径（与格式一致）：
+ *  1. 颜色数 ≤ 255（另留 1 个给全透明）时**精确调色板**，索引就是原色，零误差；
+ *  2. 否则中位切分（median cut）到最多 256 桶，每桶取加权平均色。
+ * 结果完全确定（同输入同输出），且不抖动 —— 抖动会让 RLE 体积明显变大（见 `vfc/quant.py` 注释）。
+ */
+function packRgba(red: number, green: number, blue: number, alpha: number): number {
+  return (((red & 0xff) << 24) | ((green & 0xff) << 16) | ((blue & 0xff) << 8) | (alpha & 0xff)) >>> 0;
+}
+
+function channelsOf(value: number): [number, number, number, number] {
+  return [value >>> 24, (value >>> 16) & 0xff, (value >>> 8) & 0xff, value & 0xff];
+}
+
+interface ColorBucket {
+  colors: number[];
+  counts: Map<number, number>;
+}
+
+function bucketRange(bucket: ColorBucket): { channel: number; range: number } {
+  const min = [255, 255, 255, 255];
+  const max = [0, 0, 0, 0];
+  for (const color of bucket.colors) {
+    const channels = channelsOf(color);
+    for (let index = 0; index < 4; index += 1) {
+      const value = channels[index]!;
+      if (value < min[index]!) min[index] = value;
+      if (value > max[index]!) max[index] = value;
+    }
+  }
+  let bestChannel = 0;
+  let bestRange = -1;
+  for (let index = 0; index < 4; index += 1) {
+    // alpha 的视觉权重低一些：优先在不透明颜色上分桶
+    const weight = index === 3 ? 0.5 : 1;
+    const range = (max[index]! - min[index]!) * weight;
+    if (range > bestRange) {
+      bestRange = range;
+      bestChannel = index;
+    }
+  }
+  return { channel: bestChannel, range: bestRange };
+}
+
+function medianCutPalette(colors: number[], counts: Map<number, number>, maxColors: number): ColorBucket[] {
+  let buckets: ColorBucket[] = [{ colors, counts }];
+  while (buckets.length < maxColors) {
+    let bestIndex = -1;
+    let bestRange = 0;
+    let bestChannel = 0;
+    for (let index = 0; index < buckets.length; index += 1) {
+      if (buckets[index]!.colors.length < 2) continue;
+      const range = bucketRange(buckets[index]!);
+      if (range.range > bestRange) {
+        bestRange = range.range;
+        bestChannel = range.channel;
+        bestIndex = index;
+      }
+    }
+    if (bestIndex < 0 || bestRange <= 0) break;
+    const bucket = buckets[bestIndex]!;
+    const channel = bestChannel;
+    const sorted = [...bucket.colors].sort((left, right) => {
+      const a = channelsOf(left)[channel]!;
+      const b = channelsOf(right)[channel]!;
+      if (a !== b) return a - b;
+      return left - right;
+    });
+    const middle = Math.floor(sorted.length / 2);
+    buckets = [
+      ...buckets.slice(0, bestIndex),
+      { colors: sorted.slice(0, middle), counts },
+      { colors: sorted.slice(middle), counts },
+      ...buckets.slice(bestIndex + 1),
+    ];
+  }
+  return buckets;
+}
+
+/**
+ * 生成 indexed8 原始块（1024B BGRA 调色板 + w*h 索引）。
+ * 返回 null 表示「颜色太多且要求抖动」，交给 `image-q` 的旧路径处理。
+ */
+function encodeIndexed8Fast(images: DecodedPng[], dithering: Indexed8Dithering): Uint8Array[] | null {
+  const counts = new Map<number, number>();
+  const buffers: Uint8Array[] = images.map((image) => {
+    const rgba = image.rgba.slice();
+    for (let offset = 0; offset < rgba.length; offset += 4) {
+      if (rgba[offset + 3] === 0) rgba.fill(0, offset, offset + 3);
+      const key = packRgba(rgba[offset]!, rgba[offset + 1]!, rgba[offset + 2]!, rgba[offset + 3]!);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return rgba;
+  });
+
+  const unique = [...counts.keys()];
+  /** 原色 → 调色板颜色（≤256 色时就是它自己；中位切分时是所在桶的平均色）。 */
+  const colorTarget = new Map<number, number>();
+  let paletteColors: number[];
+  if (unique.length <= 256) {
+    // ≤256 色时精确调色板，抖动没有意义（只会把 RLE 撑大）。
+    paletteColors = unique;
+    for (const color of unique) colorTarget.set(color, color);
+  } else {
+    if (dithering === "floyd-steinberg") return null;
+    const buckets = medianCutPalette(unique, counts, 256);
+    paletteColors = buckets.map((bucket) => {
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let alpha = 0;
+      let total = 0;
+      for (const color of bucket.colors) {
+        const weight = counts.get(color) ?? 1;
+        const [r, g, b, a] = channelsOf(color);
+        red += r * weight;
+        green += g * weight;
+        blue += b * weight;
+        alpha += a * weight;
+        total += weight;
+      }
+      return packRgba(Math.round(red / total), Math.round(green / total), Math.round(blue / total), Math.round(alpha / total));
+    });
+    buckets.forEach((bucket, index) => {
+      const average = paletteColors[index]!;
+      for (const color of bucket.colors) colorTarget.set(color, average);
+    });
+  }
+
+  // 调色板顺序：全透明（a=0）固定 0 号，其余按 packed 值升序 —— 完全确定，SHA 稳定。
+  const opaque = paletteColors.filter((color) => (color & 0xff) !== 0).sort((left, right) => left - right);
+  const transparent = paletteColors.filter((color) => (color & 0xff) === 0).slice(0, 1);
+  const ordered = [...transparent, ...opaque];
+  const paletteBytes = new Uint8Array(1024);
+  const paletteIndex = new Map<number, number>();
+  ordered.forEach((color, index) => {
+    const [red, green, blue, alpha] = channelsOf(color);
+    paletteBytes[index * 4] = blue;
+    paletteBytes[index * 4 + 1] = green;
+    paletteBytes[index * 4 + 2] = red;
+    paletteBytes[index * 4 + 3] = alpha;
+    paletteIndex.set(color, index);
+  });
+  // 原色 → 索引：先把每个原色对到调色板颜色，再对到索引。
+  const indexOfColor = new Map<number, number>();
+  for (const [color, target] of colorTarget) {
+    const index = paletteIndex.get(target);
+    if (index === undefined) throw new Error("indexed8 量化结果引用了调色板外颜色");
+    indexOfColor.set(color, index);
+  }
+
+  return buffers.map((rgba, imageIndex) => {
+    const image = images[imageIndex]!;
+    const result = new Uint8Array(1024 + image.width * image.height);
+    result.set(paletteBytes);
+    for (let pixel = 0; pixel < image.width * image.height; pixel += 1) {
+      const offset = pixel * 4;
+      const key = packRgba(rgba[offset]!, rgba[offset + 1]!, rgba[offset + 2]!, rgba[offset + 3]!);
+      const index = indexOfColor.get(key);
+      if (index === undefined) throw new Error("indexed8 量化丢掉了输入颜色");
+      result[1024 + pixel] = index;
+    }
+    return result;
+  });
+}
+
 function encodeQuantizedIndexed8Images(
   images: DecodedPng[],
   dithering: Indexed8Dithering,
 ): Uint8Array[] {
+  const fast = encodeIndexed8Fast(images, dithering);
+  if (fast) return fast;
   const sources = images.map((image) => {
     // 清除全透明像素中不可见的 RGB，保证调色板立方体与索引对齐
     const rgba = image.rgba.slice();

@@ -10,6 +10,7 @@ import { useEditorStore } from "../../store/editorStore";
 import { findDiagnosticTarget } from "../../core/diagnosticNavigation";
 import { sortDiagnostics } from "../../core/validation";
 import { repairProject } from "../../core/projectRepair";
+import { persistProjectAssets } from "../../core/fs/assetSync";
 import { toast } from "../../core/fs/hostBridge";
 import type { Diagnostic, WatchfaceProject } from "../../core/model";
 
@@ -100,6 +101,13 @@ export function DiagnosticsDrawer({
       // 修复（HoroSmith 2026-12-10，dev.14）：和导出面板保持一致，修复后要递增 contentRevision，
       // 否则自动保存看不到变化，下次打开磁盘上的工程还是坏的（导出面板里也有同样一行）。
       useEditorStore.setState((state) => ({ project: result.project, contentRevision: state.contentRevision + 1 }));
+      // 新增（2.1.1 修订）：修复可能改写了素材字节（裁掉画布外的图片 / 缩小超大图集帧）。
+      // 必须立刻写回工程目录，否则下次打开拿到的还是旧图，而 Layout 坐标已经按新尺寸改过了。
+      if (result.changedAssets && result.changedAssets.length > 0) {
+        await persistProjectAssets(result.changedAssets).catch((error) => {
+          console.warn("修复后的素材写回失败：", error);
+        });
+      }
       toast(`已自动修复 ${result.fixes.length} 处：${result.fixes[0]}`);
     } catch (error) {
       toast(error instanceof Error ? error.message : "自动修复失败");

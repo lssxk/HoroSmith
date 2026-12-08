@@ -121,6 +121,52 @@ function textScaleAttrs(resource: WatchfaceResource, ratio: number): Attributes 
   return attrs;
 }
 
+/** 读一个必须为正的尺寸；非有限值一律当 0（表示「量不出来」）。 */
+function positiveSide(value: number | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
+
+/** 素材的「原始」像素尺寸：缩放过就取缩放前记下的原始值，否则就是当前像素尺寸。 */
+export function originalAssetSize(asset: Pick<ProjectAsset, "width" | "height" | "originalWidth" | "originalHeight"> | undefined): { width: number; height: number } | null {
+  if (!asset) return null;
+  const width = positiveSide(asset.originalWidth) || positiveSide(asset.width);
+  const height = positiveSide(asset.originalHeight) || positiveSide(asset.height);
+  if (width <= 0 || height <= 0) return null;
+  return { width, height };
+}
+
+/**
+ * 新增（HoroSmith 2026-12-07，2.1.1）：把组件还原到素材的原始分辨率。
+ *
+ * 缩小是真的压缩素材像素，旧实现无法恢复；现在缩放时会保留原始字节（见 ProjectAsset 注释），
+ * 属性面板的「还原原始尺寸」就按这个倍率把组件放大回原始像素。
+ * 返回 null 表示没有可还原的原始素材（没缩放过或素材尺寸未知）。
+ */
+export function restoreTargetOf(
+  project: Pick<WatchfaceProject, "resources" | "assets">,
+  resource: WatchfaceResource,
+): { width: number; height: number } | null {
+  const current = measureForPlacement(project, resource);
+  if (resource.type === "DataItemText") return null;
+  const currentWidth = positiveSide(current.width);
+  const currentHeight = positiveSide(current.height);
+  if (currentWidth <= 0 || currentHeight <= 0) return null;
+  const unique = [...new Set(collectResourceImagePaths(project, resource.id))];
+  let factor = 0;
+  for (const path of unique) {
+    const asset = project.assets[path];
+    const original = originalAssetSize(asset);
+    const currentWidth = positiveSide(asset?.width);
+    if (!original || currentWidth <= 0) continue;
+    factor = Math.max(factor, original.width / currentWidth);
+  }
+  if (!(factor > 1.001)) return null;
+  const width = Math.max(1, Math.round(currentWidth * factor));
+  const height = Math.max(1, Math.round(currentHeight * factor));
+  if (width <= 0 || height <= 0) return null;
+  return scaledSize(width, height, 1);
+}
+
 /**
  * 规划一次缩放。
  * @param factor 目标尺寸 / 当前尺寸（>1 放大，<1 缩小）；options.target 存在时按目标尺寸反推。
@@ -131,47 +177,65 @@ export function planResourceScale(
   factor: number,
   options: ScaleOptions = {},
 ): ResourceScalePlan {
-  const current = measureForPlacement(project, resource);
-  const ratio = options.target && current.width > 0
-    ? options.target.width / current.width
+  const measured = measureForPlacement(project, resource);
+  const current = { width: positiveSide(measured.width), height: positiveSide(measured.height) };
+  // 修复（2.1.1）：目标尺寸/倍率一律先做有限性检查，避免 NaN 传进 canvas（0×0 坏 PNG）。
+  const target = options.target && Number.isFinite(options.target.width) && Number.isFinite(options.target.height)
+    ? { width: Math.max(1, Math.round(options.target.width)), height: Math.max(1, Math.round(options.target.height)) }
+    : null;
+  const ratio = target && current.width > 0
+    ? target.width / current.width
     : (Number.isFinite(factor) && factor > 0 ? factor : 1);
 
   if (resource.type === "DataItemText") {
     const attrs = textScaleAttrs(resource, ratio);
-    const target = options.target ?? {
+    const next = target ?? {
       width: Number(attrs.w) || Math.max(1, Math.round(current.width * ratio)),
       height: Number(attrs.h) || Math.max(1, Math.round(current.height * ratio)),
     };
-    return { kind: "text", current, target, assets: [], attrs };
+    return { kind: "text", current, target: next, assets: [], attrs };
   }
 
   const usage = countAssetUsage(project);
   const unique = [...new Set(collectResourceImagePaths(project, resource.id))];
-  if (unique.length === 0) {
+  const existing = unique.filter((path) => project.assets[path]);
+  if (existing.length === 0) {
     return {
       kind: "unsupported",
       current,
       target: current,
       assets: [],
       attrs: {},
-      unsupportedReason: "这个组件没有可缩放的图片素材，尺寸由文字或参数决定",
+      unsupportedReason: "这个组件还没有可缩放的图片素材：先在「所需素材」里选一张图",
     };
   }
-  const assets = unique.map((path) => {
+  /**
+   * 组件级缩放倍率：所有素材共用同一个倍率（数字图集 12 帧、多位数都要按组件整体缩放）。
+   * 注意不能拿「单帧宽度」当分母 —— 2 位数组件（两个帧并排）会把帧放大成组件宽度。
+   */
+  const componentRatio = target
+    ? (current.width > 0
+        ? target.width / current.width
+        : current.height > 0
+          ? target.height / current.height
+          : 1)
+    : ratio;
+  const assets = existing.map((path) => {
     const asset = project.assets[path];
-    const base = {
-      width: asset?.width || current.width,
-      height: asset?.height || current.height,
-    };
-    const target = options.target
-      ? scaledSize(base.width, base.height, options.target.width / Math.max(1, current.width))
-      : scaledSize(base.width, base.height, ratio);
-    return { path, width: target.width, height: target.height, usage: usage.get(path) ?? 0 };
+    const baseWidth = positiveSide(asset?.width);
+    const baseHeight = positiveSide(asset?.height);
+    let assetTarget: { width: number; height: number };
+    if (baseWidth > 0 && baseHeight > 0) {
+      assetTarget = scaledSize(baseWidth, baseHeight, componentRatio);
+    } else if (target && existing.length === 1) {
+      // 素材元数据没量出来、但用户直接填了目标尺寸：就按目标尺寸建图。
+      assetTarget = scaledSize(target.width, target.height, 1);
+    } else {
+      assetTarget = scaledSize(baseWidth || 1, baseHeight || 1, componentRatio);
+    }
+    return { path, width: assetTarget.width, height: assetTarget.height, usage: usage.get(path) ?? 0 };
   });
-  const measuredTarget = options.target ?? {
-    width: Math.max(1, Math.round(current.width * ratio)),
-    height: Math.max(1, Math.round(current.height * ratio)),
-  };
+  const measuredTarget = target ?? scaledSize(current.width || 1, current.height || 1, ratio);
   return { kind: "image", current, target: measuredTarget, assets, attrs: {} };
 }
 
@@ -216,10 +280,20 @@ function canResize(): boolean {
   return typeof document !== "undefined" && typeof createImageBitmap === "function";
 }
 
-async function resizedPngBlob(asset: ProjectAsset, width: number, height: number, smoothing: boolean): Promise<Blob> {
-  const targetWidth = Math.max(1, Math.round(width));
-  const targetHeight = Math.max(1, Math.round(height));
-  const bitmap = await createImageBitmap(asset.blob);
+async function resizedPngBlob(
+  source: Blob,
+  width: number,
+  height: number,
+  smoothing: boolean,
+): Promise<{ blob: Blob; width: number; height: number }> {
+  // 修复（2.1.1）：目标尺寸必须能落到正整数画布上；NaN/0 会被 canvas 静默当成 0×0，
+  // toBlob 产出一张坏 PNG（真机表现：分辨率 0×0、纯色、画布上不显示）。
+  const targetWidth = Math.max(1, Math.round(Number(width)));
+  const targetHeight = Math.max(1, Math.round(Number(height)));
+  if (!Number.isFinite(targetWidth) || !Number.isFinite(targetHeight) || targetWidth <= 0 || targetHeight <= 0) {
+    throw new Error(`缩放目标尺寸无效（${width}×${height}），请重新输入宽高`);
+  }
+  const bitmap = await createImageBitmap(source);
   const canvas = document.createElement("canvas");
   canvas.width = targetWidth;
   canvas.height = targetHeight;
@@ -232,12 +306,52 @@ async function resizedPngBlob(asset: ProjectAsset, width: number, height: number
   bitmap.close?.();
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("重新采样素材失败（toBlob 返回空）");
-  return blob;
+  if (blob.size <= 0) throw new Error("重新采样素材失败（生成的文件是空的）");
+  return { blob, width: targetWidth, height: targetHeight };
+}
+
+/**
+ * 新增（HoroSmith 2026-12-07，2.1.1 修订）：把一张素材整体重采样到指定尺寸（导出前修复「图集帧比画布还大」用）。
+ * 返回 null 表示环境不支持或素材已坏，调用方应原样保留。
+ */
+export async function resampleAssetTo(
+  asset: ProjectAsset,
+  width: number,
+  height: number,
+): Promise<ProjectAsset | null> {
+  if (!canResize()) return null;
+  const targetWidth = Math.max(1, Math.round(Number(width)));
+  const targetHeight = Math.max(1, Math.round(Number(height)));
+  if (!Number.isFinite(targetWidth) || !Number.isFinite(targetHeight)) return null;
+  try {
+    const source = asset.originalBlob ?? asset.blob;
+    const original = originalAssetSize(asset);
+    const resized = await resizedPngBlob(source, targetWidth, targetHeight, true);
+    return {
+      ...asset,
+      blob: resized.blob,
+      url: URL.createObjectURL(resized.blob),
+      width: resized.width,
+      height: resized.height,
+      imageMetadataLoaded: true,
+      lastModified: Date.now(),
+      previewBlob: undefined,
+      originalBlob: source,
+      originalWidth: original?.width ?? targetWidth,
+      originalHeight: original?.height ?? targetHeight,
+    };
+  } catch {
+    return null;
+  }
 }
 
 /**
  * 执行重采样，返回可直接替换进 project.assets 的新素材表。
  * 路径保持不变，内容统一转成 PNG（编码器按字节识别格式，扩展名只影响资源管理器显示）。
+ *
+ * 修复（HoroSmith 2026-12-07，2.1.1）：每次都从**原始素材**重采样，并记住原始字节/尺寸。
+ * 这样「缩小 → 放大」能回到原始清晰度（旧实现放大的是已经压小的糊图），
+ * 同时连续缩放不再逐次累积误差。
  */
 export async function renderScaledAssets(
   project: Pick<WatchfaceProject, "assets">,
@@ -245,22 +359,35 @@ export async function renderScaledAssets(
   options: ScaleOptions = {},
 ): Promise<Record<string, ProjectAsset>> {
   if (plan.kind !== "image") return {};
-  if (!canResize()) throw new Error("当前环境不支持图片重采样");
+  if (!canResize()) throw new Error("当前环境不支持图片重采样（请在 App 内操作）");
   const nextAssets: Record<string, ProjectAsset> = {};
   for (const target of plan.assets) {
     if (options.onlyPaths && !options.onlyPaths.includes(target.path)) continue;
     const asset = project.assets[target.path];
     if (!asset) continue;
-    const blob = await resizedPngBlob(asset, target.width, target.height, options.smoothing ?? true);
+    const original = originalAssetSize(asset);
+    const sourceBlob = asset.originalBlob ?? asset.blob;
+    const sourceWidth = original?.width ?? positiveSide(asset.width);
+    const sourceHeight = original?.height ?? positiveSide(asset.height);
+    if (sourceWidth <= 0 || sourceHeight <= 0) {
+      throw new Error(`素材「${target.path}」的像素尺寸未知，无法缩放；请重新选择一张图片`);
+    }
+    const resized = await resizedPngBlob(sourceBlob, target.width, target.height, options.smoothing ?? true);
+    // 注意：不要 revoke 旧 blob URL —— 撤销/历史快照仍引用同一个 asset 对象，
+    // 释放后「撤销缩放」会显示不出原来的图。
     nextAssets[target.path] = {
       ...asset,
-      blob,
-      url: URL.createObjectURL(blob),
-      width: target.width,
-      height: target.height,
+      blob: resized.blob,
+      url: URL.createObjectURL(resized.blob),
+      width: resized.width,
+      height: resized.height,
       imageMetadataLoaded: true,
       lastModified: Date.now(),
       previewBlob: undefined,
+      // 只在第一次缩放时记录原始素材；后续缩放继续沿用同一份原始字节。
+      originalBlob: asset.originalBlob ?? asset.blob,
+      originalWidth: original?.width ?? positiveSide(asset.width),
+      originalHeight: original?.height ?? positiveSide(asset.height),
     };
   }
   return nextAssets;

@@ -3,7 +3,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 版本 | 文档 v3（2026-12 仓库整理）：明确**首要目标是高度自定义表盘设计**，改旧盘降为次要能力 |
-| 状态 | 已定稿；架构见 [`architecture.md`](architecture.md)，排期见 [`roadmap.md`](roadmap.md)。当前实现版本 **2.1.0**（versionCode 210） |
+| 状态 | 已定稿；架构见 [`architecture.md`](architecture.md)，排期见 [`roadmap.md`](roadmap.md)。当前实现版本 **2.1.1**（versionCode 213，2.1.1 修复版） |
 | 许可证 | **GPL-3.0-or-later**（见 [`../LICENSE`](../LICENSE)） |
 | 收费形态 | **无**：不收费、不设特权、不承诺回报（§8） |
 | 产品形态 | **只有 Android App**（桌面不做） |

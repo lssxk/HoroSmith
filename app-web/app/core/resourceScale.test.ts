@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { createBlankProject } from "./model";
-import { collectResourceImagePaths, countAssetUsage, planResourceScale, sharedAssets } from "./resourceScale";
+import { collectResourceImagePaths, countAssetUsage, originalAssetSize, planResourceScale, restoreTargetOf, sharedAssets } from "./resourceScale";
 
 function projectWithAssets() {
   const project = createBlankProject("O62");
@@ -71,5 +71,47 @@ describe("resourceScale 缩放规划", () => {
     const plan = planResourceScale(project, project.resources.find((r) => r.id === "bg")!, 1, { target: { width: 50, height: 25 } });
     expect(plan.assets[0]).toEqual({ path: "art/bg.png", width: 50, height: 25, usage: 1 });
     expect(plan.target).toEqual({ width: 50, height: 25 });
+  });
+
+  it("目标尺寸是 NaN / 0 时不会规划出 0×0（真机「缩成 0×0、纯色、不显示」的根因）", () => {
+    const project = projectWithAssets();
+    const bg = project.resources.find((r) => r.id === "bg")!;
+    const plan = planResourceScale(project, bg, 1, { target: { width: Number.NaN, height: Number.NaN } });
+    // 非有限目标被忽略，退回 1:1
+    expect(plan.target).toEqual({ width: 200, height: 100 });
+    expect(plan.assets[0]!.width).toBeGreaterThanOrEqual(1);
+    expect(plan.assets[0]!.height).toBeGreaterThanOrEqual(1);
+
+    const broken = projectWithAssets();
+    // 素材元数据没量出来（width/height 缺失）时也不能算成 0×0
+    broken.assets["art/bg.png"] = { path: "art/bg.png", url: "", blob: new Blob() };
+    const brokenPlan = planResourceScale(broken, broken.resources.find((r) => r.id === "bg")!, 0.5);
+    expect(brokenPlan.kind).toBe("image");
+    if (brokenPlan.kind === "image") {
+      expect(brokenPlan.assets[0]!.width).toBeGreaterThanOrEqual(1);
+      expect(brokenPlan.assets[0]!.height).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("缩放过的素材记得原始尺寸，可算出还原目标（放大能还原）", () => {
+    const project = projectWithAssets();
+    const bg = project.resources.find((r) => r.id === "bg")!;
+    project.assets["art/bg.png"] = {
+      ...project.assets["art/bg.png"]!,
+      width: 100,
+      height: 50,
+      originalWidth: 200,
+      originalHeight: 100,
+      originalBlob: new Blob(["original"]),
+    };
+    expect(originalAssetSize(project.assets["art/bg.png"])).toEqual({ width: 200, height: 100 });
+    expect(restoreTargetOf(project, bg)).toEqual({ width: 200, height: 100 });
+  });
+
+  it("没缩放过 / 尺寸未知时没有可还原的目标", () => {
+    const project = projectWithAssets();
+    expect(restoreTargetOf(project, project.resources.find((r) => r.id === "bg")!)).toBeNull();
+    const text = project.resources.find((r) => r.id === "text")!;
+    expect(restoreTargetOf(project, text)).toBeNull();
   });
 });

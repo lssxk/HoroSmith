@@ -2,7 +2,7 @@
 
 > 阅读顺序从 [`HANDOFF.md`](HANDOFF.md) 开始。
 > **2026-12 仓库整理**：开发主线改为「造盘优先」；旧阶段规划、Kotlin 快照与旧清单已归档到 [`archive/`](archive)。
-> 产品代码**已开工**：`app-web/`（TS/React，约 220 个文件）为产品实现，当前版本 **2.1.0**（versionCode 210）；`android-host/` 为极薄 Kotlin WebView 壳（1197 行）。本目录同时承担**规格真值与规划**，实现报告见 [`HANDOFF.md`](HANDOFF.md) 的版本增量章节。
+> 产品代码**已开工**：`app-web/`（TS/React，约 220 个文件）为产品实现，当前版本 **2.1.1**（versionCode 213）；`android-host/` 为极薄 Kotlin WebView 壳（1197 行）。本目录同时承担**规格真值与规划**，实现报告见 [`HANDOFF.md`](HANDOFF.md) 的版本增量章节（最新一节是 **2.1.1 修复：导入 JPG 后读不出尺寸**）。
 
 ## 1. 必读（开工前）
 
@@ -36,6 +36,11 @@
 | [format/font-atlas-spec.md](format/font-atlas-spec.md) | ★ 字体图集规格：帧尺寸 / 基线 / 边距 / 字符集 / 帧序 |
 | [format/font-atlas-evidence.md](format/font-atlas-evidence.md) | 字体图集实测证据（帧序反证原始表） |
 | [`../probe/resource-bin-逆向记录.md`](../probe/resource-bin-逆向记录.md) | 格式规范正本（外层布局以 `format/m1-interface.md` 为准） |
+
+## 3.5 免责声明
+
+仓库根目录 [`../DISCLAIMER.md`](../DISCLAIMER.md)：软件性质 / 使用风险与责任划分 / 合规边界 / 许可与源码。
+与 App 首次启动的强制声明页（`app/components/dialogs/DisclaimerGate.tsx`）内容一致。
 
 ## 4. 合规台账
 

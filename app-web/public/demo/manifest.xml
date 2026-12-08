@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <Watchface id="123456789" name="HoroSmith 示例">
     <Resources>
-        <Image name="bg" src="bg.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
-        <Image name="preview-1" src="preview-1.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
-        <Image name="preview-2" src="preview-2.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
-        <Image name="pointer" src="pointer.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
-        <Image name="arc" src="arc.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
-        <Image name="line" src="line.png" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false"/>
-        <ImageArray name="digits" compressMethod="RLEReversed" format="RGBA32" recolorEnable="false">
+        <Image name="bg" src="bg.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <Image name="preview-1" src="preview-1.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <Image name="preview-2" src="preview-2.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <Image name="pointer" src="pointer.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <Image name="arc" src="arc.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <Image name="line" src="line.png" compressMethod="RLEReversed" format="indexed8" recolorEnable="false"/>
+        <ImageArray name="digits" compressMethod="RLEReversed" format="indexed8" recolorEnable="false">
             <Image src="digit_00.png"/>
             <Image src="digit_01.png"/>
             <Image src="digit_02.png"/>
